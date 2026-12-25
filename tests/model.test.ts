@@ -64,3 +64,31 @@ test("ports and explicit origins distinguish local apps", () => {
 });
 test("preserves an explicit port before URL normalization", () =>
   expect(address("localhost:443")?.href).toBe("http://localhost:443/"));
+
+import { canSuggest, predictions } from "../suggestions";
+test.each([
+  "http://local/",
+  "localhost",
+  "192.168.2.2",
+  "10.0.0.1:9000",
+  "intranet/admin",
+  "user@example.com",
+  "token abc",
+  "password hello",
+  "sk-abc",
+  "a",
+  "123456",
+  "https://user:secret@test.com",
+])("no remote suggestions for %s", (value) =>
+  expect(canSuggest(value)).toBe(false),
+);
+test("Google results are deduplicated and stale or malformed replies ignored", () => {
+  expect(canSuggest("solar eclipse")).toBe(true);
+  expect(predictions("solar", ["sol", ["solid"]])).toEqual([]);
+  expect(
+    predictions("solar", [
+      "solar",
+      ["SOLAR", "solar eclipse", null, "solar Eclipse"],
+    ]).map((r) => r.value),
+  ).toEqual(["solar eclipse"]);
+});

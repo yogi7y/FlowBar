@@ -2,11 +2,11 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LumaProvider } from "@luma/web";
 import { ArrowUpRight, CornerDownLeft, Globe, Search } from "lucide-react";
 import { hasCredentials, results, type Item, type Row } from "../model";
+import { canSuggest, suggest } from "../suggestions";
 import "./style.css";
 
 type Props = {
   tabs: Item[];
-  switching: boolean;
   reverse: boolean;
   popup: boolean;
   onPick: (row: Row) => void;
@@ -27,31 +27,40 @@ function Icon({ row }: { row: Row }) {
   );
 }
 
-export function Palette({
-  tabs,
-  switching,
-  reverse,
-  popup,
-  onPick,
-  onCancel,
-}: Props) {
+export function Palette({ tabs, reverse, popup, onPick, onCancel }: Props) {
   const [media] = useState(() =>
     window.matchMedia("(prefers-color-scheme: dark)"),
   );
   const [dark, setDark] = useState(media.matches);
   const [query, setQuery] = useState("");
-  const rows = useMemo(() => {
-    const matches = results(tabs, query);
-    return switching ? matches.filter((row) => row.kind === "tab") : matches;
-  }, [tabs, query, switching]);
-  const initial = switching
-    ? reverse
-      ? tabs.length - 1
-      : Math.min(1, tabs.length - 1)
-    : -1;
-  const placeholder = switching ? "Search tabs" : "Search tabs or enter a URL";
+  const [remote, setRemote] = useState<Row[]>([]);
+  const [composing, setComposing] = useState(false);
+  const rows = useMemo(
+    () => [...results(tabs, query), ...remote],
+    [tabs, query, remote],
+  );
+  const initial = reverse ? tabs.length - 1 : Math.min(1, tabs.length - 1);
+  const placeholder = "Search tabs, Google or enter a URL";
+  useLayoutEffect(() => {
+    const text = query.trim();
+    if (composing || chrome.extension.inIncognitoContext || !canSuggest(text))
+      return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const matches = await suggest(text, controller.signal);
+        if (!controller.signal.aborted && matches.length) setRemote(matches);
+      } catch {
+        // Offline, cancelled and unavailable providers leave local results intact.
+      }
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, composing]);
   const [index, setIndex] = useState(initial);
-  // A release may arrive immediately after a step, before React paints.
+  // Repeated steps can arrive before React paints.
   const cursor = useRef(index);
   const previous = useRef({ rows, tabs });
   const input = useRef<HTMLInputElement>(null);
@@ -83,7 +92,7 @@ export function Palette({
 
   useLayoutEffect(() => {
     input.current?.focus({ preventScroll: true });
-  }, [switching]);
+  }, []);
 
   useLayoutEffect(() => {
     if (!list.current) return;
@@ -96,14 +105,14 @@ export function Palette({
 
   useLayoutEffect(() => {
     function step(direction: number) {
+      const { rows } = previous.current;
       if (!rows.length) return;
       const current = cursor.current;
       const start = current < 0 && direction < 0 ? 0 : current;
       select((start + direction + rows.length) % rows.length);
     }
     function cycle(event: Event) {
-      if (switching)
-        step((event as CustomEvent<number>).detail === -1 ? -1 : 1);
+      step((event as CustomEvent<number>).detail === -1 ? -1 : 1);
     }
     // Karabiner sends F18 after the opening command has been held for 350 ms.
     // Plain Tab arrives directly, so it needs its own initial delay.
@@ -130,7 +139,7 @@ export function Palette({
       if (event.isComposing || event.defaultPrevented) return;
       const k = event.key.toLowerCase();
       if (k === "shift") backward = true;
-      if (k === "tab" || (switching && k === "f18" && event.ctrlKey)) {
+      if (k === "tab" || (k === "f18" && event.ctrlKey)) {
         event.preventDefault();
         if (event.repeat || held) return;
         held = k;
@@ -141,22 +150,31 @@ export function Palette({
       }
       if (k === "escape") onCancel();
       else if (k === "enter") {
+        const { rows } = previous.current;
         const row =
-          event.metaKey && !switching
-            ? rows.find((item) => item.kind !== "tab")
+          event.metaKey && query.trim()
+            ? rows.length
+              ? {
+                  id: "search",
+                  kind: "search" as const,
+                  value: query.trim(),
+                  title: query.trim(),
+                  domain: "Google",
+                }
+              : undefined
             : rows[cursor.current];
         if (row) onPick(row);
-        else if (switching && !query.trim()) onCancel();
+        else if (!query.trim()) onCancel();
       } else if (
         k === "arrowdown" ||
         (event.ctrlKey && k === "n") ||
-        (switching && !query && k === "arrowright")
+        (!query && k === "arrowright")
       )
         step(1);
       else if (
         k === "arrowup" ||
         (event.ctrlKey && k === "p") ||
-        (switching && !query && k === "arrowleft")
+        (!query && k === "arrowleft")
       )
         step(-1);
       else return;
@@ -173,7 +191,7 @@ export function Palette({
       window.removeEventListener("keyup", release);
       window.removeEventListener("blur", stop);
     };
-  }, [rows, switching, query, onCancel, onPick]);
+  }, [query, onCancel, onPick]);
 
   return (
     <LumaProvider theme={dark ? "Rose Dark" : "Sage Light"}>
@@ -183,11 +201,7 @@ export function Palette({
           if (e.target === e.currentTarget) onCancel();
         }}
       >
-        <section
-          role="dialog"
-          aria-modal="true"
-          aria-label={switching ? "Switch tabs" : "FlushBar"}
-        >
+        <section role="dialog" aria-modal="true" aria-label="FlushBar">
           <div className="bar">
             <Search size={22} aria-hidden />
             <input
@@ -202,7 +216,10 @@ export function Palette({
               placeholder={placeholder}
               aria-label={placeholder}
               value={query}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={() => setComposing(false)}
               onChange={(e) => {
+                setRemote([]);
                 setQuery(e.target.value);
                 select(e.target.value.trim() ? 0 : initial);
               }}
@@ -240,7 +257,7 @@ export function Palette({
                 {row.current && <small className="current">Current</small>}
                 <small>{row.domain}</small>
                 {i === index &&
-                  (switching ? (
+                  (row.kind === "tab" ? (
                     <ArrowUpRight aria-hidden />
                   ) : (
                     <CornerDownLeft aria-hidden />
@@ -252,9 +269,7 @@ export function Palette({
             <p role="status">
               {hasCredentials(query)
                 ? "Remove the username and password from the URL."
-                : switching
-                  ? "No matching tabs"
-                  : "No other tabs in this window"}
+                : "No tabs in this window"}
             </p>
           )}
         </section>

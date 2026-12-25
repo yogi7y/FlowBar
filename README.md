@@ -8,16 +8,16 @@ FlushBar searches open tabs and switches between recent tabs in the current Chro
 2. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked** and select the folder containing manifest.json.
 3. Open a few tabs and press **Command+Shift+K** on a regular web page. The toolbar button also opens FlushBar.
 
-| macOS keys                          | Result                                                                       |
-| ----------------------------------- | ---------------------------------------------------------------------------- |
-| Command+Shift+K                     | Open or dismiss search                                                       |
-| Arrow keys or Control+N / Control+P | Move the selection                                                           |
-| Enter                               | Activate the selected tab, open a URL or search with Chrome's default engine |
-| Command+Enter                       | Open the input in a new tab even if a tab matches                            |
-| Escape                              | Dismiss                                                                      |
-| Control+Q                           | Open tab search or move forward                                              |
-| Control+Shift+Q                     | Move backwards                                                               |
-| Control+Shift+9                     | Switch immediately to the previous tab in this window                        |
+| macOS keys                          | Result                                                              |
+| ----------------------------------- | ------------------------------------------------------------------- |
+| Command+Shift+K                     | Open or dismiss search                                              |
+| Arrow keys or Control+N / Control+P | Move the selection                                                  |
+| Enter                               | Activate the selected tab, open a URL or search Google in a new tab |
+| Command+Enter                       | Search Google for the exact input even if a tab matches             |
+| Escape                              | Dismiss                                                             |
+| Control+Q                           | Open tab search or move forward                                     |
+| Control+Shift+Q                     | Move backwards                                                      |
+| Control+Shift+9                     | Switch immediately to the previous tab in this window               |
 
 ### Control+Tab on macOS
 
@@ -25,7 +25,7 @@ The optional Karabiner rule maps left Control+Tab to Control+Q, preserves Shift 
 
 Control+Tab shows **Current** first and highlights the previous tab. Release the keys and type to filter tabs by title or domain. Tap Tab to move the highlight or hold it with or without Control to keep moving. Shift reverses direction. Releasing Tab pauses without selecting. The Karabiner rule sends F18 after 350 ms of holding Control+Tab. FlushBar repeats every 130 ms. Enter or a click selects a result. Escape or clicking outside cancels. Control+backtick toggles the last two tabs directly.
 
-Command+Shift+K also offers URL and web search. Command+T and Chrome's New Tab page remain native. On New Tab and Google results where Chrome blocks the overlay, only the direct toggle is available through these shortcuts. Other restricted pages use the toolbar popup.
+Command+Shift+K and Control+Tab open the same palette. Open tabs and the exact search or URL action appear immediately. Up to five Google predictions follow. If suggestions fail, the local actions still work. Command+T and Chrome's New Tab page remain native. On New Tab and Google results where Chrome blocks the overlay, only the direct toggle is available through these shortcuts. Other restricted pages use the toolbar popup.
 
 ## Development
 
@@ -47,4 +47,4 @@ The Chromium suite runs a disposable copy of the build. It grants access to a lo
 
 ## Privacy
 
-FlushBar has no account, analytics or server. It reads tab titles and URLs locally and does not save them. The tabs permission supplies tab metadata, favicon supplies Chrome-managed icons, and activeTab and scripting let a user gesture mount the overlay. Search sends submitted terms to the browser's configured search engine. Opening a URL navigates to that website. FlushBar blocks URLs containing login credentials from becoming search actions. If a selected tab closes, FlushBar clears the selection so Enter cannot silently submit the query. FlushBar requests no permanent website access.
+FlushBar has no account, analytics or server. It reads tab titles and URLs locally and does not save them. The tabs permission supplies tab metadata, favicon supplies Chrome-managed icons, and activeTab and scripting let a user gesture mount the overlay. After 200 ms of inactivity, FlushBar sends eligible partial queries (including potential tab matches) directly to Google's unofficial autocomplete endpoint on `suggestqueries.google.com`. This is the only permanent host permission. Requests omit cookies and referrers. FlushBar skips predictions in incognito and filters URL-like input and common credential patterns. Filters cannot identify every sensitive phrase or single-word intranet name. Avoid typing secrets. Submitting a Google search opens a new tab on google.com. Chrome's default search engine is unchanged. Opening a URL navigates to that website. FlushBar blocks URLs containing login credentials from becoming search actions. If a selected tab closes, FlushBar clears the selection so Enter cannot silently submit the query.

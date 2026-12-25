@@ -79,7 +79,7 @@ export function results(tabs: Item[], query: string): Row[] {
       : {
           id: "search",
           kind: "search",
-          title: "Search for “" + text + "”",
+          title: "Search Google for “" + text + "”",
           domain: "New tab",
           value: text,
         };

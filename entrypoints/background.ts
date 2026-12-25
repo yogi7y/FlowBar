@@ -10,7 +10,7 @@ function mount(command: string, tabId: number) {
     state.flushbar(command);
     return;
   }
-  const switching = command !== "palette";
+
   const origin = document.activeElement;
   const host = document.createElement("div");
   const root = host.attachShadow({ mode: "closed" });
@@ -25,9 +25,16 @@ function mount(command: string, tabId: number) {
   frame.title = "FlushBar tab palette";
   host.style.cssText =
     "all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;display:block!important;";
-  // Match the transparent frame document even on dark-only host pages.
+  // Clip the cross-origin frame to the panel. Even an opaque frame canvas
+  // cannot paint over the surrounding page on sites with a forced color scheme.
+  const panel = document.createElement("div");
+  panel.style.cssText =
+    "position:absolute;--top:clamp(12px,16dvh,max(12px,50dvh - 270px));top:var(--top);left:50%;transform:translateX(-50%);width:min(640px,100% - 24px);height:0;overflow:clip;border-radius:28px;box-shadow:0 0 0 1px #8884,0 24px 64px #0003;";
   frame.style.cssText =
-    "border:0;width:100%;height:100%;display:block;background:transparent;color-scheme:normal;";
+    "border:0;width:100%;height:calc(100dvh - var(--top) - 12px);display:block;background:transparent;color-scheme:normal;";
+  host.addEventListener("click", (e) => {
+    if (e.composedPath()[0] === host) close();
+  });
   const pending: string[] = [];
   let channel: chrome.runtime.Port | undefined;
   function close() {
@@ -53,20 +60,23 @@ function mount(command: string, tabId: number) {
     port.onDisconnect.addListener(close);
     port.onMessage.addListener((msg) => {
       if (msg === "close") close();
+      else if (Number.isFinite(msg?.height))
+        panel.style.height = msg.height + "px";
     });
     port.postMessage("ready");
     pending.forEach(send);
   }
   const timeout = setTimeout(close, 5000);
   state.flushbar = (next) => {
-    if (next === "palette" || !switching) close();
+    if (next === "palette") close();
     else send(next);
   };
   chrome.runtime.onConnect.addListener(connect);
 
-  root.append(frame);
+  panel.append(frame);
+  root.append(panel);
   document.documentElement.append(host);
-  frame.focus();
+  frame.focus({ preventScroll: true });
 }
 export default defineBackground(() => {
   async function previousTab(windowId: number) {

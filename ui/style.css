@@ -10,16 +10,6 @@ body {
   font: var(--body-md);
   color: var(--ink);
 }
-.overlay {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  --top-offset: clamp(12px, 16dvh, max(12px, 50dvh - 270px));
-  place-items: start center;
-  position: fixed;
-  inset: 0;
-  padding: var(--top-offset) 12px 12px;
-  background: transparent;
-}
 section {
   background: var(--background-elevated);
   width: min(568px, 100%);
@@ -28,13 +18,8 @@ section {
   flex-direction: column;
 }
 .overlay section {
-  width: min(640px, 100%);
-  max-height: calc(100dvh - var(--top-offset) - 12px);
-  min-width: 0;
-  border-radius: 28px;
-  box-shadow:
-    0 0 0 1px var(--edge),
-    0 24px 64px var(--overlay-scrim);
+  width: 100%;
+  max-height: 100dvh;
 }
 .overlay [role="listbox"] {
   /* Nine rows plus list padding. Keep the field anchored as matches narrow. */

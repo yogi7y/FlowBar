@@ -11,7 +11,8 @@ export default defineConfig({
     description:
       "Find open tabs, switch between recent tabs and search the web in the current window.",
     minimum_chrome_version: "127",
-    permissions: ["activeTab", "scripting", "tabs", "search", "favicon"],
+    host_permissions: ["https://suggestqueries.google.com/*"],
+    permissions: ["activeTab", "scripting", "tabs", "favicon"],
     action: { default_title: "Open FlushBar" },
     commands: {
       palette: {

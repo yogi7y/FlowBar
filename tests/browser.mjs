@@ -8,10 +8,12 @@ const root = await mkdtemp(join(tmpdir(), "flushbar-"));
 const dir = join(root, "extension");
 await cp(".output/chrome-mv3", dir, { recursive: true });
 const manifest = JSON.parse(await readFile(join(dir, "manifest.json")));
-assert.equal(manifest.host_permissions, undefined);
+assert.deepEqual(manifest.host_permissions, [
+  "https://suggestqueries.google.com/*",
+]);
 // Headless automation cannot grant activeTab via the OS shortcut. Give only
 // this temporary copy access to the fixture and call the bound command handler.
-manifest.host_permissions = ["http://127.0.0.1/*"];
+manifest.host_permissions.push("http://127.0.0.1/*");
 await writeFile(join(dir, "manifest.json"), JSON.stringify(manifest));
 const bg = join(dir, "background.js");
 await writeFile(
@@ -34,6 +36,32 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = "http://127.0.0.1:" + server.address().port;
+// tabs.create can navigate before Playwright attaches to a new target.
+// Redirect only the disposable extension's outbound searches to our fixture.
+const html = join(dir, "palette.html");
+await writeFile(
+  html,
+  (await readFile(html, "utf8")).replace(
+    "<head>",
+    '<head><script src="offline.js"></script>',
+  ),
+);
+await writeFile(
+  join(dir, "offline.js"),
+  `
+const create = chrome.tabs.create.bind(chrome.tabs);
+chrome.tabs.create = options => {
+  if (options.url.startsWith("https://www.google.com/search?"))
+    return create({...options,url:"${base}/offline#" + encodeURIComponent(options.url)});
+  return create(options);
+};`,
+);
+async function submitted(page) {
+  await page.waitForURL(base + "/offline#**");
+  const url = new URL(decodeURIComponent(new URL(page.url()).hash.slice(1)));
+  assert.equal(url.origin + url.pathname, "https://www.google.com/search");
+  return url;
+}
 let ctx;
 try {
   ctx = await chromium.launchPersistentContext(join(root, "profile"), {
@@ -117,21 +145,20 @@ try {
     "Search changed page pixels outside the panel",
   );
   assert.equal(ctx.pages().length, 3);
-  assert.equal(await frame.getByRole("option").count(), 2);
+  assert.equal(await frame.getByRole("option").count(), 3);
   assert.equal(
     await frame.evaluate(() => document.activeElement.tagName),
     "INPUT",
   );
-  await c.keyboard.press("Enter");
   await c.keyboard.press("Control+n");
   assert.match(
     await frame.locator("[aria-selected=true]").innerText(),
-    /Bravo/,
+    /Alpha/,
   );
   await c.keyboard.press("Control+p");
   assert.match(
     await frame.locator("[aria-selected=true]").innerText(),
-    /Alpha/,
+    /Bravo/,
   );
   await waitFor(() =>
     frame.evaluate(() => !!document.querySelector("img")?.naturalWidth),
@@ -140,6 +167,19 @@ try {
   await waitFor(() => c.frames().length === 1);
   assert.equal(await c.evaluate(() => document.activeElement.tagName), "INPUT");
   console.log("PASS keyboard, ordering, real favicon, focus restoration");
+  const requests = [];
+  await ctx.route("https://suggestqueries.google.com/**", async (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    requests.push(q);
+    if (q === "zzz")
+      return route.fulfill({
+        json: [
+          q,
+          [q, "zzz news", "zzz NEWS", "red", "blue", "green", "last", "extra"],
+        ],
+      });
+    return route.abort();
+  });
   const next = await open(c);
   await next.getByRole("combobox").fill("alph");
   await c.keyboard.press("Enter");
@@ -182,7 +222,12 @@ try {
   assert.equal(await focused.getByRole("option").count(), 0);
   await c.keyboard.press("Enter");
   await c.keyboard.press("Meta+Enter");
+  await c.waitForTimeout(250);
   await input.fill("127.0.0.1:1");
+  await c.waitForTimeout(250);
+  assert.ok(
+    !requests.some((q) => q.includes("dummy") || q.includes("127.0.0.1")),
+  );
   assert.match(
     await focused.locator("[aria-selected=true]").innerText(),
     /^Open /,
@@ -222,8 +267,20 @@ try {
     /Charlie.*Current/s,
   );
   await c.keyboard.type("zzz");
-  await c.keyboard.press("Enter");
-  assert.equal(await held.getByRole("option").count(), 0);
+  await waitFor(async () => (await held.getByRole("option").count()) === 6);
+  assert.deepEqual(
+    requests.filter((q) => q.startsWith("z")),
+    ["zzz"],
+  );
+  assert.match(
+    await held.locator("[aria-selected=true]").innerText(),
+    /Search Google for/,
+  );
+  await c.keyboard.press("ArrowDown");
+  assert.match(
+    await held.locator("[aria-selected=true]").innerText(),
+    /zzz news/,
+  );
   assert.equal(ctx.pages().length, tabCount);
   await tabSearch.fill("Alph");
   await c.keyboard.press(modifier);
@@ -338,24 +395,45 @@ try {
   const d = await created;
   await d.waitForURL(base + "/Delta");
   const search = await open(d);
-  await search.getByRole("combobox").fill("flushbar sample query");
-  await ctx.route("**/*", (route) =>
-    !route.request().url().startsWith("http") ||
-    route.request().url().startsWith(base)
-      ? route.continue()
-      : route.fulfill({ body: "offline search test" }),
+  const query = "C++ & café #1? x=2";
+  assert.ok(!manifest.permissions.includes("search"));
+  await search.getByRole("combobox").fill(query);
+  assert.equal(
+    await search.getByRole("option", { name: /Search Google for/ }).count(),
+    1,
   );
+  assert.equal(await active(), "Delta");
   const searching = ctx.waitForEvent("page");
   await d.keyboard.press("Enter");
   const result = await searching;
-  await waitFor(() =>
-    decodeURIComponent(result.url().replaceAll("+", " ")).includes(
-      "flushbar sample query",
-    ),
+  const destination = await submitted(result);
+  assert.deepEqual(destination.searchParams.getAll("q"), [query]);
+  assert.equal(destination.hash, "");
+  console.log(
+    "PASS Google search preserves special characters in a new tab (network intercepted)",
   );
-  console.log("PASS default search in a new tab (network intercepted)");
   console.log("PASS new URL tab");
-  await ctx.unrouteAll();
+  await d.bringToFront();
+  const suggestions = await open(d, "cycle");
+  await suggestions.getByRole("combobox").fill("zzz");
+  const prediction = suggestions.getByRole("option", { name: /zzz news/ });
+  await prediction.waitFor();
+  const clicked = ctx.waitForEvent("page", { timeout: 6000 });
+  await prediction.click();
+  const google = await clicked;
+  assert.equal((await submitted(google)).searchParams.get("q"), "zzz news");
+  await d.bringToFront();
+  const force = await open(d, "cycle");
+  await force.getByRole("combobox").fill("Charlie");
+  assert.match(
+    await force.locator("[aria-selected=true]").innerText(),
+    /^Charlie/,
+  );
+  const forced = ctx.waitForEvent("page");
+  await d.keyboard.press("Meta+Enter");
+  const forcedTab = await forced;
+  assert.equal((await submitted(forcedTab)).searchParams.get("q"), "Charlie");
+  console.log("PASS click on prediction and force Google over an open tab");
   const other = await worker.evaluate(async (url) => {
     const w = await chrome.windows.create({ url, focused: true });
     return w.id;
@@ -363,8 +441,8 @@ try {
   await waitFor(() => ctx.pages().some((p) => p.url() === base + "/Outside"));
   const outside = ctx.pages().find((p) => p.url() === base + "/Outside");
   const scoped = await open(outside);
-  assert.equal(await scoped.getByRole("option").count(), 0);
-  await scoped.getByRole("status").waitFor();
+  assert.equal(await scoped.getByRole("option").count(), 1);
+  assert.match(await scoped.getByRole("option").innerText(), /Outside/);
   await outside.keyboard.press("Escape");
   await worker.evaluate((id) => chrome.windows.remove(id), other);
   console.log("PASS second window excluded");
@@ -413,6 +491,7 @@ try {
   const layout = await open(large, "cycle");
   const dialog = layout.getByRole("dialog");
   const box = await dialog.boundingBox();
+
   assert.equal(box.x + box.width / 2, 640);
   assert.equal(box.y, 128);
   const ninth = await layout.getByRole("option").nth(8).boundingBox();

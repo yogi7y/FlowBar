@@ -45,7 +45,9 @@ function listen(port: chrome.runtime.Port, command: string, id?: number) {
     if (action === "palette") window.close();
     else
       window.dispatchEvent(
-        new CustomEvent("flushbar-step", { detail: action === "reverse" ? -1 : 1 }),
+        new CustomEvent("flushbar-step", {
+          detail: action === "reverse" ? -1 : 1,
+        }),
       );
   }
   function receive(action: string) {
@@ -68,8 +70,6 @@ async function render(
   command = "palette",
   id?: number,
 ) {
-  const switching = command === "cycle" || command === "reverse";
-
   let closing = false;
   function close() {
     if (closing) return;
@@ -93,7 +93,7 @@ async function render(
     removed.add(tabId);
     if (!tabs.some((t) => t.id === tabId)) return;
     tabs = tabs.filter((t) => t.id !== tabId);
-    if (switching && !tabs.length) close();
+    if (!tabs.length) close();
     else paint();
   }
   chrome.tabs.onRemoved.addListener(removeTab);
@@ -104,7 +104,7 @@ async function render(
     )
     .sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0))
     .map(toItem);
-  if (switching) tabs.unshift({ ...toItem(active), current: true });
+  tabs.unshift({ ...toItem(active), current: true });
   let busy = false;
   async function pick(row: Row) {
     if (
@@ -121,7 +121,7 @@ async function render(
         if (target.windowId !== windowId) {
           busy = false;
           removeTab(Number(row.id));
-          if (switching) close();
+          close();
           return;
         }
         await chrome.tabs.update(target.id!, { active: true });
@@ -131,16 +131,15 @@ async function render(
           windowId,
         });
       } else if (row.kind === "search" && row.value) {
-        await chrome.search.query({
-          text: row.value,
-          disposition: "NEW_TAB",
-        });
+        const url = new URL("https://www.google.com/search");
+        url.searchParams.set("q", row.value);
+        await chrome.tabs.create({ url: url.href, windowId });
       }
     } catch (error) {
       busy = false;
       if (row.kind === "tab") {
         removeTab(Number(row.id));
-        if (switching) close();
+        close();
       } else console.warn("FlushBar could not open this result", error);
       return;
     }
@@ -160,7 +159,6 @@ async function render(
       root.render(
         <Palette
           popup={!port}
-          switching={switching}
           reverse={command === "reverse"}
           tabs={tabs}
           onPick={pick}
@@ -170,5 +168,19 @@ async function render(
     );
   }
   paint();
+  if (port) {
+    const panel = document.querySelector("section")!;
+    const resize = () => {
+      if (!closing)
+        port.postMessage({
+          height: Math.ceil(panel.getBoundingClientRect().height),
+        });
+    };
+    // A fully clipped iframe can throttle ResizeObserver before its first paint.
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(panel);
+    port.onDisconnect.addListener(() => observer.disconnect());
+  }
   return true;
 }
