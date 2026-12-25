@@ -1,0 +1,35 @@
+import { defineConfig } from "wxt";
+import { resolve } from "node:path";
+export default defineConfig({
+  modules: ["@wxt-dev/module-react"],
+  alias: {
+    "@luma/core": resolve("vendor/luma/packages/core/src/index.ts"),
+    "@luma/web": resolve("vendor/luma/packages/web/src/index.tsx"),
+  },
+  manifest: {
+    name: "Kin — Tab Switcher & Command Palette",
+    description:
+      "Find open tabs, switch between recent tabs and search the web in the current window.",
+    minimum_chrome_version: "127",
+    permissions: ["activeTab", "scripting", "tabs", "search", "favicon"],
+    action: { default_title: "Open Kin" },
+    commands: {
+      palette: {
+        suggested_key: { default: "Ctrl+Shift+K", mac: "Command+Shift+K" },
+        description: "Search tabs or open a new tab",
+      },
+      cycle: {
+        suggested_key: { default: "Alt+Q", mac: "MacCtrl+Q" },
+        description: "Cycle recent tabs",
+      },
+      reverse: {
+        suggested_key: { default: "Alt+Shift+Q", mac: "MacCtrl+Shift+Q" },
+        description: "Cycle backwards",
+      },
+    },
+    web_accessible_resources: [
+      { resources: ["palette.html"], matches: ["http://*/*", "https://*/*"] },
+    ],
+    icons: { 16: "16.png", 32: "32.png", 48: "48.png", 128: "128.png" },
+  },
+});

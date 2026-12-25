@@ -1,0 +1,95 @@
+import { defineBackground } from "wxt/utils/define-background";
+
+// Runs in Chrome's isolated world. Keep tab data and keyboard input in the
+// extension frame, and keep the frame's one-use connection name off the page DOM.
+function mount(command: string, tabId: number) {
+  const state = globalThis as typeof globalThis & {
+    kin?: (command: string) => void;
+  };
+  if (state.kin) {
+    state.kin(command);
+    return;
+  }
+  const switching = command !== "palette";
+  const origin = document.activeElement;
+  const host = document.createElement("div");
+  const root = host.attachShadow({ mode: "closed" });
+  const frame = document.createElement("iframe");
+  const nonce = Array.from(crypto.getRandomValues(new Uint32Array(4))).join(
+    "-",
+  );
+  frame.src =
+    chrome.runtime.getURL("palette.html") +
+    "#" +
+    [tabId, nonce, command].join("/");
+  frame.title = "Kin tab palette";
+  host.style.cssText =
+    "all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;display:block!important;";
+  frame.style.cssText =
+    "border:0;width:100%;height:100%;display:block;background:transparent;";
+  const pending: string[] = [];
+  let channel: chrome.runtime.Port | undefined;
+  function close() {
+    if (!host.isConnected && !state.kin) return;
+    delete state.kin;
+    clearTimeout(timeout);
+    window.removeEventListener("keyup", release, true);
+    chrome.runtime.onConnect.removeListener(connect);
+    host.remove();
+    channel?.disconnect();
+    if (origin instanceof HTMLElement && origin.isConnected)
+      origin.focus({ preventScroll: true });
+  }
+  function send(action: string) {
+    if (channel) channel.postMessage(action);
+    else pending.push(action);
+  }
+  function release(e: KeyboardEvent) {
+    if (e.isTrusted && switching && (e.key === "Control" || e.key === "Alt"))
+      send("release");
+  }
+  function connect(port: chrome.runtime.Port) {
+    if (port.name !== nonce || port.sender?.id !== chrome.runtime.id) return;
+    channel = port;
+    clearTimeout(timeout);
+    chrome.runtime.onConnect.removeListener(connect);
+    port.onDisconnect.addListener(close);
+    port.onMessage.addListener((msg) => {
+      if (msg === "close") close();
+    });
+    port.postMessage("ready");
+    pending.forEach(send);
+  }
+  const timeout = setTimeout(close, 5000);
+  state.kin = (next) => {
+    if (next === "palette" || !switching) close();
+    else send(next);
+  };
+  chrome.runtime.onConnect.addListener(connect);
+  window.addEventListener("keyup", release, true);
+  root.append(frame);
+  document.documentElement.append(host);
+  if (!switching) frame.focus();
+}
+export default defineBackground(() => {
+  chrome.commands.onCommand.addListener(async (command, tab) => {
+    if (!tab?.id || !["palette", "cycle", "reverse"].includes(command)) return;
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: mount,
+        args: [command, tab.id],
+      });
+    } catch {
+      if (command === "palette") {
+        await chrome.action.openPopup({ windowId: tab.windowId });
+      } else {
+        const recent = (await chrome.tabs.query({ windowId: tab.windowId }))
+          .filter((t) => !t.active)
+          .sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0));
+        const target = command === "cycle" ? recent[0] : recent.at(-1);
+        if (target?.id) await chrome.tabs.update(target.id, { active: true });
+      }
+    }
+  });
+});

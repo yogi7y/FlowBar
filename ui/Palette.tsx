@@ -1,0 +1,193 @@
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { LumaProvider } from "@luma/web";
+import { ArrowUpRight, CornerDownLeft, Globe, Search } from "lucide-react";
+import { results, type Item, type Row } from "../model";
+import "./style.css";
+
+type Props = {
+  tabs: Item[];
+  switching: boolean;
+  popup: boolean;
+  onPick: (row: Row) => void;
+  onCancel: () => void;
+};
+
+function Icon({ row }: { row: Row }) {
+  const [failed, setFailed] = useState<string>();
+  if (row.kind === "search") return <Search aria-hidden />;
+  if (!row.icon || failed === row.icon) return <Globe aria-hidden />;
+  return (
+    <img
+      alt=""
+      src={row.icon}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(row.icon)}
+    />
+  );
+}
+
+export function Palette({ tabs, switching, popup, onPick, onCancel }: Props) {
+  const [media] = useState(() =>
+    window.matchMedia("(prefers-color-scheme: dark)"),
+  );
+  const [dark, setDark] = useState(media.matches);
+  const [query, setQuery] = useState("");
+  const rows = useMemo(() => results(tabs, query), [tabs, query]);
+  const [index, setIndex] = useState(switching ? 0 : -1);
+  // A release may arrive immediately after a step, before React paints.
+  const cursor = useRef(index);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const option = rows[index] ? "kin-row-" + index : undefined;
+
+  function select(next: number) {
+    cursor.current = next;
+    setIndex(next);
+  }
+
+  useLayoutEffect(() => {
+    const update = () => setDark(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [media]);
+
+  useLayoutEffect(() => {
+    setQuery("");
+    select(switching ? 0 : -1);
+    (input.current ?? list.current)?.focus({ preventScroll: true });
+  }, [switching]);
+
+  useLayoutEffect(() => {
+    if (!list.current) return;
+    if (index <= 0) list.current.scrollTop = 0;
+    else
+      document
+        .getElementById("kin-row-" + index)
+        ?.scrollIntoView({ block: "nearest" });
+  }, [index, query]);
+
+  useLayoutEffect(() => {
+    function step(direction: number) {
+      if (!rows.length) return;
+      const current = cursor.current;
+      const start = current < 0 && direction < 0 ? 0 : current;
+      select((start + direction + rows.length) % rows.length);
+    }
+    function cycle(event: Event) {
+      if (switching)
+        step((event as CustomEvent<number>).detail === -1 ? -1 : 1);
+    }
+    function key(event: KeyboardEvent) {
+      if (event.isComposing || event.defaultPrevented) return;
+      const k = event.key.toLowerCase();
+      if (k === "escape") onCancel();
+      else if (k === "enter") {
+        const row =
+          event.metaKey && !switching
+            ? rows.find((item) => item.kind !== "tab")
+            : rows[cursor.current];
+        if (row) onPick(row);
+        else if (switching) onCancel();
+      } else if (
+        k === "arrowdown" ||
+        (event.ctrlKey && k === "n") ||
+        (switching && k === "arrowright")
+      )
+        step(1);
+      else if (
+        k === "arrowup" ||
+        (event.ctrlKey && k === "p") ||
+        (switching && k === "arrowleft")
+      )
+        step(-1);
+      else if (k !== "tab") return;
+      event.preventDefault();
+    }
+    window.addEventListener("kin-step", cycle);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("kin-step", cycle);
+      window.removeEventListener("keydown", key);
+    };
+  }, [rows, switching, onCancel, onPick]);
+
+  return (
+    <LumaProvider theme={dark ? "Rose Dark" : "Sage Light"}>
+      <main
+        className={popup ? "popup" : "overlay"}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onCancel();
+        }}
+      >
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-label={switching ? "Switch tabs" : "Kin"}
+        >
+          {!switching && (
+            <div className="bar">
+              <Search size={22} aria-hidden />
+              <input
+                ref={input}
+                role="combobox"
+                aria-controls="kin-list"
+                aria-expanded="true"
+                aria-autocomplete="list"
+                aria-activedescendant={option}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="Search tabs or enter a URL"
+                aria-label="Search tabs or enter a URL"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  select(e.target.value.trim() ? 0 : -1);
+                }}
+              />
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="Dismiss"
+                onClick={onCancel}
+              >
+                <kbd>esc</kbd>
+              </button>
+            </div>
+          )}
+          <div
+            id="kin-list"
+            role="listbox"
+            ref={list}
+            tabIndex={-1}
+            aria-activedescendant={switching ? option : undefined}
+            aria-label={query.trim() ? "Results" : "Recent tabs"}
+          >
+            {rows.map((row, i) => (
+              <button
+                type="button"
+                key={row.id}
+                id={"kin-row-" + i}
+                role="option"
+                aria-selected={index === i}
+                tabIndex={-1}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => onPick(row)}
+              >
+                <Icon row={row} />
+                <span>{row.title}</span>
+                <small>{row.domain}</small>
+                {i === index &&
+                  (switching ? (
+                    <ArrowUpRight aria-hidden />
+                  ) : (
+                    <CornerDownLeft aria-hidden />
+                  ))}
+              </button>
+            ))}
+          </div>
+          {!rows.length && <p role="status">No other tabs in this window</p>}
+        </section>
+      </main>
+    </LumaProvider>
+  );
+}

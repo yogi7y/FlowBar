@@ -1,0 +1,33 @@
+{
+  "name": "kin-tabs",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "check": "wxt prepare && tsc --noEmit",
+    "test": "vitest run tests/model.test.ts",
+    "e2e": "pnpm build && node tests/browser.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^5",
+    "lucide-react": "^0.577.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "devDependencies": {
+    "@types/chrome": "latest",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/node": "^24",
+    "@wxt-dev/module-react": "^1.2.2",
+    "playwright": "1.61.1",
+    "prettier": "^3",
+    "typescript": "~5.9.3",
+    "vitest": "^4",
+    "wxt": "^0.21.5"
+  }
+}

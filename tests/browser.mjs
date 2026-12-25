@@ -1,0 +1,193 @@
+import { chromium } from "playwright";
+import { createServer } from "node:http";
+import { mkdtemp, cp, readFile, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+const root = await mkdtemp(join(tmpdir(), "kin-"));
+const dir = join(root, "extension");
+await cp(".output/chrome-mv3", dir, { recursive: true });
+const manifest = JSON.parse(await readFile(join(dir, "manifest.json")));
+assert.equal(manifest.host_permissions, undefined);
+// Headless automation cannot grant activeTab via the OS shortcut. Give only
+// this temporary copy access to the fixture and call the bound command handler.
+manifest.host_permissions = ["http://127.0.0.1/*"];
+await writeFile(join(dir, "manifest.json"), JSON.stringify(manifest));
+const bg = join(dir, "background.js");
+await writeFile(
+  bg,
+  "const register=chrome.commands.onCommand.addListener.bind(chrome.commands.onCommand);chrome.commands.onCommand.addListener=fn=>{self.trigger=fn;register(fn)};\n" +
+    (await readFile(bg, "utf8")),
+);
+const server = createServer(async (req, res) => {
+  if (req.url === "/favicon.ico") {
+    res.setHeader("Content-Type", "image/png");
+    res.end(await readFile("public/32.png"));
+    return;
+  }
+  res.setHeader("Content-Type", "text/html");
+  res.end(
+    "<title>" +
+      req.url.slice(1) +
+      "</title><input autofocus><h1>Test page</h1>",
+  );
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = "http://127.0.0.1:" + server.address().port;
+let ctx;
+try {
+  ctx = await chromium.launchPersistentContext(join(root, "profile"), {
+    channel: "chromium",
+    headless: true,
+    args: ["--disable-extensions-except=" + dir, "--load-extension=" + dir],
+  });
+  ctx.setDefaultTimeout(4000);
+  const worker =
+    ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker"));
+  console.log(await worker.evaluate(() => chrome.commands.getAll()));
+  const pages = [];
+  for (const name of ["Alpha", "Bravo", "Charlie"]) {
+    const page = pages.length ? await ctx.newPage() : ctx.pages()[0];
+    page.on("pageerror", (e) => console.error(e.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") console.error(msg.text());
+    });
+    await page.goto(base + "/" + name);
+    pages.push(page);
+  }
+  const trigger = (command) =>
+    worker.evaluate(
+      async (c) =>
+        self.trigger(
+          c,
+          (await chrome.tabs.query({ active: true, currentWindow: true }))[0],
+        ),
+      command,
+    );
+  const active = () =>
+    worker.evaluate(
+      async () =>
+        (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
+          .title,
+    );
+  async function waitFor(check) {
+    for (let i = 0; i < 80; i++) {
+      if (await check()) return;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw Error("Timed out: " + check);
+  }
+  async function open(page, cmd = "palette") {
+    await trigger(cmd);
+    await waitFor(() =>
+      page.frames().some((f) => f.url().includes("/palette.html")),
+    );
+    const frame = page.frames().find((f) => f.url().includes("/palette.html"));
+    await frame.getByRole("dialog").waitFor();
+    return frame;
+  }
+  const [a, b, c] = pages;
+  const frame = await open(c);
+  assert.equal(await frame.getByRole("option").count(), 2);
+  assert.equal(
+    await frame.evaluate(() => document.activeElement.tagName),
+    "INPUT",
+  );
+  await c.keyboard.press("Enter");
+  await c.keyboard.press("Control+n");
+  assert.match(
+    await frame.locator("[aria-selected=true]").innerText(),
+    /Bravo/,
+  );
+  await c.keyboard.press("Control+p");
+  assert.match(
+    await frame.locator("[aria-selected=true]").innerText(),
+    /Alpha/,
+  );
+  await waitFor(() =>
+    frame.evaluate(() => !!document.querySelector("img")?.naturalWidth),
+  );
+  await c.keyboard.press("Escape");
+  await waitFor(() => c.frames().length === 1);
+  assert.equal(await c.evaluate(() => document.activeElement.tagName), "INPUT");
+  console.log("PASS keyboard, ordering, real favicon, focus restoration");
+  const next = await open(c);
+  await next.getByRole("combobox").fill("alph");
+  await c.keyboard.press("Enter");
+  await waitFor(async () => (await active()) === "Alpha");
+  await a.emulateMedia({ colorScheme: "dark" });
+  await a.keyboard.down("Control");
+  const sw = await open(a, "cycle");
+  await trigger("cycle");
+  await waitFor(async () =>
+    /Bravo/.test(await sw.locator("[aria-selected=true]").innerText()),
+  );
+  await trigger("reverse");
+  await waitFor(async () =>
+    /Charlie/.test(await sw.locator("[aria-selected=true]").innerText()),
+  );
+  await a.keyboard.up("Control");
+  await waitFor(async () => (await active()) === "Charlie");
+  console.log("PASS fuzzy selection, hold, cycle, reverse, release");
+  for (const [page, expected] of [
+    [c, "Alpha"],
+    [a, "Charlie"],
+  ]) {
+    await page.keyboard.down("Control");
+    await trigger("cycle");
+    await page.keyboard.up("Control");
+    await waitFor(async () => (await active()) === expected);
+  }
+  console.log("PASS immediate release twice without waiting for UI");
+  const url = await open(c);
+  await url.getByRole("combobox").fill(base + "/Delta");
+  const created = ctx.waitForEvent("page");
+  await c.keyboard.press("Enter");
+  const d = await created;
+  await d.waitForURL(base + "/Delta");
+  const search = await open(d);
+  await search.getByRole("combobox").fill("kin sample query");
+  await ctx.route("**/*", (route) =>
+    route.request().url().startsWith(base)
+      ? route.continue()
+      : route.fulfill({ body: "offline search test" }),
+  );
+  const searching = ctx.waitForEvent("page");
+  await d.keyboard.press("Enter");
+  const result = await searching;
+  await waitFor(() =>
+    decodeURIComponent(result.url().replaceAll("+", " ")).includes(
+      "kin sample query",
+    ),
+  );
+  console.log("PASS default search in a new tab (network intercepted)");
+  console.log("PASS new URL tab");
+  await ctx.unrouteAll();
+  const other = await worker.evaluate(async (url) => {
+    const w = await chrome.windows.create({ url, focused: true });
+    return w.id;
+  }, base + "/Outside");
+  await waitFor(() => ctx.pages().some((p) => p.url() === base + "/Outside"));
+  const outside = ctx.pages().find((p) => p.url() === base + "/Outside");
+  const scoped = await open(outside);
+  assert.equal(await scoped.getByRole("option").count(), 0);
+  await scoped.getByRole("status").waitFor();
+  await outside.keyboard.press("Escape");
+  await worker.evaluate((id) => chrome.windows.remove(id), other);
+  console.log("PASS second window excluded");
+  const restricted = await ctx.newPage();
+  await restricted.goto("chrome://version/");
+  await trigger("palette");
+  await waitFor(() =>
+    worker.evaluate(async () =>
+      (await chrome.runtime.getContexts({ contextTypes: ["POPUP"] })).some(
+        (c) => c.documentUrl.endsWith("/popup.html"),
+      ),
+    ),
+  );
+  console.log("PASS toolbar fallback on chrome://version");
+} finally {
+  await ctx?.close();
+  server.close();
+  await rm(root, { recursive: true, force: true });
+}
