@@ -4,10 +4,10 @@ import { defineBackground } from "wxt/utils/define-background";
 // extension frame, and keep the frame's one-use connection name off the page DOM.
 function mount(command: string, tabId: number) {
   const state = globalThis as typeof globalThis & {
-    kin?: (command: string) => void;
+    flushbar?: (command: string) => void;
   };
-  if (state.kin) {
-    state.kin(command);
+  if (state.flushbar) {
+    state.flushbar(command);
     return;
   }
   const switching = command !== "palette";
@@ -22,7 +22,7 @@ function mount(command: string, tabId: number) {
     chrome.runtime.getURL("palette.html") +
     "#" +
     [tabId, nonce, command].join("/");
-  frame.title = "Kin tab palette";
+  frame.title = "FlushBar tab palette";
   host.style.cssText =
     "all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;display:block!important;";
   // Match the transparent frame document even on dark-only host pages.
@@ -31,8 +31,8 @@ function mount(command: string, tabId: number) {
   const pending: string[] = [];
   let channel: chrome.runtime.Port | undefined;
   function close() {
-    if (!host.isConnected && !state.kin) return;
-    delete state.kin;
+    if (!host.isConnected && !state.flushbar) return;
+    delete state.flushbar;
     clearTimeout(timeout);
 
     chrome.runtime.onConnect.removeListener(connect);
@@ -58,7 +58,7 @@ function mount(command: string, tabId: number) {
     pending.forEach(send);
   }
   const timeout = setTimeout(close, 5000);
-  state.kin = (next) => {
+  state.flushbar = (next) => {
     if (next === "palette" || !switching) close();
     else send(next);
   };
@@ -161,7 +161,7 @@ export default defineBackground(() => {
             )[0];
         if (tab) await handle(command, tab);
       })
-      .catch((error) => console.warn("Kin command failed", error));
+      .catch((error) => console.warn("FlushBar command failed", error));
     return ordered;
   });
 });

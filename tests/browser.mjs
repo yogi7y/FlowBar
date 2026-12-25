@@ -4,7 +4,7 @@ import { mkdtemp, cp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-const root = await mkdtemp(join(tmpdir(), "kin-"));
+const root = await mkdtemp(join(tmpdir(), "flushbar-"));
 const dir = join(root, "extension");
 await cp(".output/chrome-mv3", dir, { recursive: true });
 const manifest = JSON.parse(await readFile(join(dir, "manifest.json")));
@@ -338,7 +338,7 @@ try {
   const d = await created;
   await d.waitForURL(base + "/Delta");
   const search = await open(d);
-  await search.getByRole("combobox").fill("kin sample query");
+  await search.getByRole("combobox").fill("flushbar sample query");
   await ctx.route("**/*", (route) =>
     !route.request().url().startsWith("http") ||
     route.request().url().startsWith(base)
@@ -350,7 +350,7 @@ try {
   const result = await searching;
   await waitFor(() =>
     decodeURIComponent(result.url().replaceAll("+", " ")).includes(
-      "kin sample query",
+      "flushbar sample query",
     ),
   );
   console.log("PASS default search in a new tab (network intercepted)");
@@ -397,7 +397,7 @@ try {
   await blank.route("https://www.google.com/search**", (route) =>
     route.fulfill({ contentType: "text/html", body: "<title>Results</title>" }),
   );
-  await blank.goto("https://www.google.com/search?q=kin");
+  await blank.goto("https://www.google.com/search?q=flushbar");
   await trigger("palette");
   await trigger("cycle");
   assert.equal(await active(), "Results");

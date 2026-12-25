@@ -56,7 +56,7 @@ export function Palette({
   const previous = useRef({ rows, tabs });
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const option = rows[index] ? "kin-row-" + index : undefined;
+  const option = rows[index] ? "flushbar-row-" + index : undefined;
 
   function select(next: number) {
     cursor.current = next;
@@ -90,7 +90,7 @@ export function Palette({
     if (index <= 0) list.current.scrollTop = 0;
     else
       document
-        .getElementById("kin-row-" + index)
+        .getElementById("flushbar-row-" + index)
         ?.scrollIntoView({ block: "nearest" });
   }, [index, query]);
 
@@ -162,12 +162,12 @@ export function Palette({
       else return;
       event.preventDefault();
     }
-    window.addEventListener("kin-step", cycle);
+    window.addEventListener("flushbar-step", cycle);
     window.addEventListener("keydown", key);
     window.addEventListener("keyup", release);
     window.addEventListener("blur", stop);
     return () => {
-      window.removeEventListener("kin-step", cycle);
+      window.removeEventListener("flushbar-step", cycle);
       stop();
       window.removeEventListener("keydown", key);
       window.removeEventListener("keyup", release);
@@ -186,14 +186,14 @@ export function Palette({
         <section
           role="dialog"
           aria-modal="true"
-          aria-label={switching ? "Switch tabs" : "Kin"}
+          aria-label={switching ? "Switch tabs" : "FlushBar"}
         >
           <div className="bar">
             <Search size={22} aria-hidden />
             <input
               ref={input}
               role="combobox"
-              aria-controls="kin-list"
+              aria-controls="flushbar-list"
               aria-expanded="true"
               aria-autocomplete="list"
               aria-activedescendant={option}
@@ -217,7 +217,7 @@ export function Palette({
             </button>
           </div>
           <div
-            id="kin-list"
+            id="flushbar-list"
             role="listbox"
             ref={list}
             tabIndex={-1}
@@ -228,7 +228,7 @@ export function Palette({
               <button
                 type="button"
                 key={row.id}
-                id={"kin-row-" + i}
+                id={"flushbar-row-" + i}
                 role="option"
                 aria-selected={index === i}
                 tabIndex={-1}

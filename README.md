@@ -1,12 +1,12 @@
-# Kin
+# FlushBar
 
-Kin searches open tabs and switches between recent tabs in the current Chrome window. It uses Manifest V3, WXT, React and [Luma](https://github.com/yogi7y/luma). Chrome 127 or later is required. macOS is the first tested platform.
+FlushBar searches open tabs and switches between recent tabs in the current Chrome window. It uses Manifest V3, WXT, React and [Luma](https://github.com/yogi7y/luma). Chrome 127 or later is required. macOS is the first tested platform.
 
-## Try Kin
+## Try FlushBar
 
 1. Extract the release zip, or build from source below.
 2. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked** and select the folder containing manifest.json.
-3. Open a few tabs and press **Command+Shift+K** on a regular web page. The toolbar button also opens Kin.
+3. Open a few tabs and press **Command+Shift+K** on a regular web page. The toolbar button also opens FlushBar.
 
 | macOS keys                          | Result                                                                       |
 | ----------------------------------- | ---------------------------------------------------------------------------- |
@@ -23,7 +23,7 @@ Kin searches open tabs and switches between recent tabs in the current Chrome wi
 
 The optional Karabiner rule maps left Control+Tab to Control+Q, preserves Shift for reverse, and maps left Control+backtick to Control+Shift+9. Check assignments in `chrome://extensions/shortcuts`.
 
-Control+Tab shows **Current** first and highlights the previous tab. Release the keys and type to filter tabs by title or domain. Tap Tab to move the highlight or hold it with or without Control to keep moving. Shift reverses direction. Releasing Tab pauses without selecting. The Karabiner rule sends F18 after 350 ms of holding Control+Tab. Kin repeats every 130 ms. Enter or a click selects a result. Escape or clicking outside cancels. Control+backtick toggles the last two tabs directly.
+Control+Tab shows **Current** first and highlights the previous tab. Release the keys and type to filter tabs by title or domain. Tap Tab to move the highlight or hold it with or without Control to keep moving. Shift reverses direction. Releasing Tab pauses without selecting. The Karabiner rule sends F18 after 350 ms of holding Control+Tab. FlushBar repeats every 130 ms. Enter or a click selects a result. Escape or clicking outside cancels. Control+backtick toggles the last two tabs directly.
 
 Command+Shift+K also offers URL and web search. Command+T and Chrome's New Tab page remain native. On New Tab and Google results where Chrome blocks the overlay, only the direct toggle is available through these shortcuts. Other restricted pages use the toolbar popup.
 
@@ -41,10 +41,10 @@ pnpm e2e
 pnpm zip
 ```
 
-The unpacked build is in `.output/chrome-mv3`. The archive is in `.output`. Use `pnpm dev` for WXT development. Luma is pinned in vendor/luma. Keep tab behavior in Kin.
+The unpacked build is in `.output/chrome-mv3`. The archive is in `.output`. Use `pnpm dev` for WXT development. Luma is pinned in vendor/luma. Keep tab behavior in FlushBar.
 
 The Chromium suite runs a disposable copy of the build. It grants access to a loopback fixture and invokes the registered command listener directly because headless key events do not grant activeTab. It exercises real tabs, windows, favicons and search dispatch. It intercepts search navigation. Verify physical key assignments and cold-start release timing separately in Chrome.
 
 ## Privacy
 
-Kin has no account, analytics or server. It reads tab titles and URLs locally and does not save them. The tabs permission supplies tab metadata, favicon supplies Chrome-managed icons, and activeTab and scripting let a user gesture mount the overlay. Search sends submitted terms to the browser's configured search engine. Opening a URL navigates to that website. Kin blocks URLs containing login credentials from becoming search actions. If a selected tab closes, Kin clears the selection so Enter cannot silently submit the query. Kin requests no permanent website access.
+FlushBar has no account, analytics or server. It reads tab titles and URLs locally and does not save them. The tabs permission supplies tab metadata, favicon supplies Chrome-managed icons, and activeTab and scripting let a user gesture mount the overlay. Search sends submitted terms to the browser's configured search engine. Opening a URL navigates to that website. FlushBar blocks URLs containing login credentials from becoming search actions. If a selected tab closes, FlushBar clears the selection so Enter cannot silently submit the query. FlushBar requests no permanent website access.

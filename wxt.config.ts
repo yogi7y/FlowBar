@@ -7,12 +7,12 @@ export default defineConfig({
     "@luma/web": resolve("vendor/luma/packages/web/src/index.tsx"),
   },
   manifest: {
-    name: "Kin — Tab Switcher & Command Palette",
+    name: "FlushBar — Tab Switcher & Command Palette",
     description:
       "Find open tabs, switch between recent tabs and search the web in the current window.",
     minimum_chrome_version: "127",
     permissions: ["activeTab", "scripting", "tabs", "search", "favicon"],
-    action: { default_title: "Open Kin" },
+    action: { default_title: "Open FlushBar" },
     commands: {
       palette: {
         suggested_key: { default: "Ctrl+Shift+K", mac: "Command+Shift+K" },

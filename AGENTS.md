@@ -1,4 +1,4 @@
-# Kin development
+# FlushBar development
 
 Start from main and work on a separate branch. Push the branch and open a pull request. Only the repository owner merges.
 
