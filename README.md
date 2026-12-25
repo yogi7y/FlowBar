@@ -20,7 +20,7 @@ Kin searches open tabs and switches between recent tabs in the current Chrome wi
 
 An empty search lists recent tabs, excluding the active tab. Enter does nothing until you select one. A quick release skips the switcher animation. Chrome can deliver a shortcut after the modifier has already been released. If Kin sees neither a release nor evidence of a hold within 400 ms of mounting, it treats the shortcut as a tap. A second cycle command or a key event with the modifier down cancels that fallback. A completely silent hold can therefore act like a tap.
 
-Check `chrome://extensions/shortcuts` for conflicts with other extensions. Chrome owns Command+T by default and does not offer Tab as an extension command key. On a blank Chrome New Tab, Kin opens the centered palette in a new tab in the same window so keyboard focus goes to search. Escape closes that tab. Enter loads the destination in it and leaves the original blank tab intact. Kin does not replace the default New Tab page or install a system remapper. On restricted pages, search uses the toolbar popup and cycle commands immediately activate a tab without an overlay. Other platforms request Ctrl+Shift+K and Alt+Q / Alt+Shift+Q.
+Check `chrome://extensions/shortcuts` for conflicts with other extensions. Chrome owns Command+T by default and does not offer Tab as an extension command key. Kin leaves Command+T and the New Tab page alone. Search opens over the current page without dimming it. A new tab is created only when you submit a URL or web search. On restricted pages, search uses the toolbar popup and cycle commands immediately activate a tab without an overlay. Other platforms request Ctrl+Shift+K and Alt+Q / Alt+Shift+Q.
 
 ## Development
 

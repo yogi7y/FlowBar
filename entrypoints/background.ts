@@ -25,8 +25,9 @@ function mount(command: string, tabId: number, modifier: string) {
   frame.title = "Kin tab palette";
   host.style.cssText =
     "all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;display:block!important;";
+  // Match the transparent frame document even on dark-only host pages.
   frame.style.cssText =
-    "border:0;width:100%;height:100%;display:block;background:transparent;";
+    "border:0;width:100%;height:100%;display:block;background:transparent;color-scheme:normal;";
   const pending: string[] = [];
   let channel: chrome.runtime.Port | undefined;
   function close() {
@@ -89,26 +90,6 @@ export default defineBackground(() => {
       ? source
       : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
     if (!tab?.id) return;
-    // Chrome forbids injection on its New Tab page. Navigating it
-    // in place also leaves keyboard focus in the address bar. Open a focused
-    // draft beside it and reuse that draft for the submitted destination.
-    const url = tab.pendingUrl || tab.url;
-    if (command === "palette") {
-      const launch = chrome.runtime.getURL("launch.html");
-      if (url === launch) {
-        await chrome.tabs.remove(tab.id);
-        return;
-      }
-      if (url === "chrome://newtab/" || url === "chrome://new-tab-page/") {
-        await chrome.tabs.create({
-          url: launch,
-          windowId: tab.windowId,
-          index: tab.index + 1,
-          openerTabId: tab.id,
-        });
-        return;
-      }
-    }
     try {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },

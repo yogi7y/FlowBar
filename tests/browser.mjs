@@ -70,54 +70,17 @@ try {
   // Start with Chrome's own New Tab and no other tabs in this window.
   const fresh = ctx.pages()[0];
   await fresh.goto("chrome://newtab/");
-  async function launchFresh(missing = false) {
-    const opened = ctx.waitForEvent("page");
-    if (missing) await worker.evaluate(async () => self.trigger("palette"));
-    else await trigger("palette");
-    const draft = await opened;
-    await draft
-      .getByRole("combobox", { name: "Search tabs or enter a URL" })
-      .waitFor();
-    assert.equal(
-      await draft.evaluate(() => document.activeElement.tagName),
-      "INPUT",
-    );
-    assert.equal(await draft.getByRole("option").count(), 0);
-    await draft.keyboard.press("Enter");
-    assert.equal(await draft.getByRole("dialog").count(), 1);
-    return draft;
-  }
-  const draft = await launchFresh(true);
-  await draft.keyboard.down("Escape");
-  await waitFor(() => draft.isClosed());
+  await worker.evaluate(async () => self.trigger("palette"));
+  await waitFor(() =>
+    worker.evaluate(
+      async () =>
+        (await chrome.runtime.getContexts({ contextTypes: ["POPUP"] }))
+          .length === 1,
+    ),
+  );
   assert.equal(ctx.pages().length, 1);
-  await ctx.route("**/*", (route) =>
-    !route.request().url().startsWith("http") ||
-    route.request().url().startsWith(base)
-      ? route.continue()
-      : route.fulfill({ body: "offline search test" }),
-  );
-  for (const value of [base + "/fresh", "kin startup test"]) {
-    const destination = await launchFresh();
-    await destination.emulateMedia({ colorScheme: "dark" });
-    await destination.keyboard.type(value);
-    await destination.keyboard.press("Enter");
-    await waitFor(() =>
-      decodeURIComponent(destination.url().replaceAll("+", " ")).includes(
-        value,
-      ),
-    );
-    await fresh.waitForURL((url) =>
-      ["chrome://newtab/", "chrome://new-tab-page/"].includes(url.href),
-    );
-    assert.equal(ctx.pages().length, 2);
-    await destination.close();
-  }
-  await ctx.unrouteAll();
-
-  console.log(
-    "PASS fresh window, missing command tab, focus, empty Enter, Escape, URL and web search",
-  );
+  assert.match(fresh.url(), /^chrome:\/\/new/);
+  console.log("PASS New Tab stays in place when search opens");
   const pages = [];
   for (const name of ["Alpha", "Bravo", "Charlie"]) {
     const page = pages.length ? await ctx.newPage() : ctx.pages()[0];
@@ -140,7 +103,19 @@ try {
   const [a, b, c] = pages;
   const modifier = process.platform === "darwin" ? "Control" : "Alt";
   await c.locator("input").focus();
+  const corner = () =>
+    c.screenshot({ clip: { x: 10, y: 300, width: 40, height: 40 } });
+  await c.emulateMedia({ colorScheme: "light" });
+  await c.evaluate(
+    () => (document.documentElement.style.background = "#f0e8dc"),
+  );
+  const initial = await corner();
   const frame = await open(c);
+  assert.ok(
+    initial.equals(await corner()),
+    "Search changed page pixels outside the panel",
+  );
+  assert.equal(ctx.pages().length, 3);
   assert.equal(await frame.getByRole("option").count(), 2);
   assert.equal(
     await frame.evaluate(() => document.activeElement.tagName),
@@ -212,12 +187,24 @@ try {
 
   // Releasing Option during a Control hold must not choose a tab, even
   // after the no-event recovery deadline.
+  await c.emulateMedia({ colorScheme: "dark" });
+  await c.evaluate(() => {
+    document.documentElement.style.cssText =
+      "color-scheme: dark; background: #202124";
+  });
+  const original = await corner();
+  const tabCount = ctx.pages().length;
   await c.keyboard.down(modifier);
   const held = await open(c, "cycle");
   await c.keyboard.press(otherModifier);
   await c.waitForTimeout(550);
   assert.equal(await active(), "Charlie");
   assert.equal(await held.getByRole("dialog").count(), 1);
+  assert.equal(ctx.pages().length, tabCount);
+  assert.ok(
+    original.equals(await corner()),
+    "Switcher changed page pixels outside the panel",
+  );
   await c.keyboard.press("Escape");
   await c.keyboard.up(modifier);
   await waitFor(() => c.frames().length === 1);
