@@ -105,9 +105,40 @@ export function Palette({
       if (switching)
         step((event as CustomEvent<number>).detail === -1 ? -1 : 1);
     }
+    // Karabiner sends F18 after the opening command has been held for 350 ms.
+    // Plain Tab arrives directly, so it needs its own initial delay.
+    let held: "tab" | "f18" | undefined;
+    let timer: number | undefined;
+    let backward = false;
+    function stop() {
+      window.clearTimeout(timer);
+      held = undefined;
+    }
+    function repeat() {
+      step(backward ? -1 : 1);
+      timer = window.setTimeout(repeat, 130);
+    }
+    function release(event: KeyboardEvent) {
+      if (event.key === "Shift") backward = false;
+      if (
+        event.key.toLowerCase() === held ||
+        (held === "f18" && event.key === "Control")
+      )
+        stop();
+    }
     function key(event: KeyboardEvent) {
       if (event.isComposing || event.defaultPrevented) return;
       const k = event.key.toLowerCase();
+      if (k === "shift") backward = true;
+      if (k === "tab" || (switching && k === "f18" && event.ctrlKey)) {
+        event.preventDefault();
+        if (event.repeat || held) return;
+        held = k;
+        backward = event.shiftKey;
+        step(backward ? -1 : 1);
+        timer = window.setTimeout(repeat, k === "tab" ? 350 : 130);
+        return;
+      }
       if (k === "escape") onCancel();
       else if (k === "enter") {
         const row =
@@ -128,14 +159,19 @@ export function Palette({
         (switching && !query && k === "arrowleft")
       )
         step(-1);
-      else if (k !== "tab") return;
+      else return;
       event.preventDefault();
     }
     window.addEventListener("kin-step", cycle);
     window.addEventListener("keydown", key);
+    window.addEventListener("keyup", release);
+    window.addEventListener("blur", stop);
     return () => {
       window.removeEventListener("kin-step", cycle);
+      stop();
       window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", release);
+      window.removeEventListener("blur", stop);
     };
   }, [rows, switching, query, onCancel, onPick]);
 

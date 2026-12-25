@@ -240,6 +240,49 @@ try {
     await backwards.getByRole("option").last().getAttribute("aria-selected"),
     "true",
   );
+  const session = await ctx.newCDPSession(c);
+  const selectedIndex = () =>
+    backwards
+      .getByRole("option")
+      .evaluateAll((rows) =>
+        rows.findIndex((row) => row.getAttribute("aria-selected") === "true"),
+      );
+  for (const mapped of [false, true]) {
+    for (const direction of [1, -1]) {
+      const start = await selectedIndex();
+      const signal = (down) =>
+        session.send("Input.dispatchKeyEvent", {
+          type: down ? "rawKeyDown" : "keyUp",
+          key: "F18",
+          code: "F18",
+          windowsVirtualKeyCode: 129,
+          modifiers: direction === 1 ? 2 : 10,
+        });
+      if (mapped) await signal(true);
+      else {
+        if (direction < 0) await c.keyboard.down("Shift");
+        await c.keyboard.down("Tab");
+      }
+      for (let n = 1; n <= 4; n++)
+        await waitFor(
+          async () =>
+            (await selectedIndex()) === (start + direction * n + 6) % 3,
+        );
+      if (mapped) await signal(false);
+      else {
+        await c.keyboard.up("Tab");
+        if (direction < 0) await c.keyboard.up("Shift");
+      }
+      const paused = await selectedIndex();
+      await c.waitForTimeout(420);
+      assert.equal(await selectedIndex(), paused);
+      assert.equal(await active(), "Charlie");
+    }
+  }
+  await session.detach();
+  console.log(
+    "PASS plain and mapped Tab repeat, reverse, wrap and pause without switching",
+  );
   await c.mouse.click(5, 5);
   await waitFor(() => c.frames().length === 1);
   assert.equal(await active(), "Charlie");

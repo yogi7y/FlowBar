@@ -23,7 +23,7 @@ Kin searches open tabs and switches between recent tabs in the current Chrome wi
 
 The optional Karabiner rule maps left Control+Tab to Control+Q, preserves Shift for reverse, and maps left Control+backtick to Control+Shift+9. Check assignments in `chrome://extensions/shortcuts`.
 
-Control+Tab shows **Current** first and highlights the previous tab. Release the keys and type to filter tabs by title or domain. Repeat Control+Tab to move the highlight. Enter or a click selects a result. Escape or clicking outside cancels. Control+backtick toggles the last two tabs directly.
+Control+Tab shows **Current** first and highlights the previous tab. Release the keys and type to filter tabs by title or domain. Tap Tab to move the highlight or hold it with or without Control to keep moving. Shift reverses direction. Releasing Tab pauses without selecting. The Karabiner rule sends F18 after 350 ms of holding Control+Tab. Kin repeats every 130 ms. Enter or a click selects a result. Escape or clicking outside cancels. Control+backtick toggles the last two tabs directly.
 
 Command+Shift+K also offers URL and web search. Command+T and Chrome's New Tab page remain native. On New Tab and Google results where Chrome blocks the overlay, only the direct toggle is available through these shortcuts. Other restricted pages use the toolbar popup.
 
