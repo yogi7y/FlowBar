@@ -70,17 +70,18 @@ try {
   // Start with Chrome's own New Tab and no other tabs in this window.
   const fresh = ctx.pages()[0];
   await fresh.goto("chrome://newtab/");
-  await worker.evaluate(async () => self.trigger("palette"));
-  await waitFor(() =>
+  const popupCount = () =>
     worker.evaluate(
       async () =>
-        (await chrome.runtime.getContexts({ contextTypes: ["POPUP"] }))
-          .length === 1,
-    ),
-  );
+        (await chrome.runtime.getContexts({ contextTypes: ["POPUP"] })).length,
+    );
+  for (const command of ["palette", "cycle", "reverse", "finish"]) {
+    await trigger(command);
+    assert.equal(await popupCount(), 0);
+  }
   assert.equal(ctx.pages().length, 1);
   assert.match(fresh.url(), /^chrome:\/\/new/);
-  console.log("PASS New Tab stays in place when search opens");
+  console.log("PASS single New Tab stays in place without a popup");
   const pages = [];
   for (const name of ["Alpha", "Bravo", "Charlie"]) {
     const page = pages.length ? await ctx.newPage() : ctx.pages()[0];
@@ -388,45 +389,38 @@ try {
   );
   const blank = await ctx.newPage();
   await blank.goto("chrome://newtab/");
-  const previous = await worker.evaluate(
-    async () =>
-      (await chrome.tabs.query({ active: false, currentWindow: true })).sort(
-        (a, b) => b.lastAccessed - a.lastAccessed,
-      )[0].id,
-  );
-  await trigger("cycle");
-  await blank.waitForTimeout(900);
-  assert.equal(
-    await worker.evaluate(
-      async () =>
-        (await chrome.tabs.query({ active: true, currentWindow: true }))[0].url,
-    ),
-    "chrome://newtab/",
-  );
-  await trigger("finish");
-  await blank.waitForTimeout(250);
-  assert.equal(
-    await worker.evaluate(
-      async () =>
-        (await chrome.runtime.getContexts({ contextTypes: ["POPUP"] })).length,
-    ),
-    1,
-  );
-  await trigger("palette");
-  await waitFor(() =>
-    worker.evaluate(
-      async () =>
-        !(await chrome.runtime.getContexts({ contextTypes: ["POPUP"] })).length,
-    ),
-  );
-  await trigger("cycle");
-  await trigger("finish");
-  await waitFor(() =>
-    worker.evaluate(async (id) => (await chrome.tabs.get(id)).active, previous),
-  );
+  for (const command of ["cycle", "reverse"]) {
+    await blank.bringToFront();
+    const expected = await worker.evaluate(
+      async (reverse) =>
+        (await chrome.tabs.query({ active: false, currentWindow: true }))
+          .sort((a, b) => b.lastAccessed - a.lastAccessed)
+          .at(reverse ? -1 : 0).id,
+      command === "reverse",
+    );
+    await trigger(command);
+    await waitFor(() =>
+      worker.evaluate(
+        async (id) => (await chrome.tabs.get(id)).active,
+        expected,
+      ),
+    );
+    await trigger("finish");
+    assert.equal(await popupCount(), 0);
+  }
   console.log(
-    "PASS restricted page keeps search open on release and switches on tap",
+    "PASS direct forward and reverse switching on New Tab without popup",
   );
+  await blank.bringToFront();
+  await blank.route("https://www.google.com/search**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>Results</title>" }),
+  );
+  await blank.goto("https://www.google.com/search?q=kin");
+  await trigger("palette");
+  await trigger("cycle");
+  assert.notEqual(await active(), "Results");
+  assert.equal(await popupCount(), 0);
+  console.log("PASS blocked Google results skip toolbar fallback");
 } finally {
   await ctx?.close();
   server.close();

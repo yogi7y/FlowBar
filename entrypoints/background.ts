@@ -89,6 +89,17 @@ function mount(command: string, tabId: number, modifier: string) {
 }
 export default defineBackground(() => {
   const modifier = navigator.platform.startsWith("Mac") ? "Control" : "Alt";
+  async function switchDirectly(command: string, tab: chrome.tabs.Tab) {
+    if (command !== "cycle" && command !== "reverse") return;
+    const tabs = await chrome.tabs.query({ windowId: tab.windowId });
+    if (!tabs.some((t) => t.active && t.id === tab.id)) return;
+    const recent = tabs
+      .filter((t) => !t.active)
+      .sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0));
+    const target = command === "reverse" ? recent.at(-1) : recent[0];
+    if (target?.id) await chrome.tabs.update(target.id, { active: true });
+  }
+
   // Chrome-owned pages cannot host the overlay. Route the same command
   // sequence to the toolbar popup, including steps sent while it loads.
   type Session = {
@@ -115,6 +126,13 @@ export default defineBackground(() => {
 
   async function handle(command: string, tab: chrome.tabs.Tab) {
     if (!tab.id) return;
+    const url = tab.pendingUrl || tab.url || "";
+    if (
+      /^(?:chrome:\/\/(?:newtab|new-tab-page|new-tab-page-third-party)(?:[/?#]|$)|chrome-search:\/\/)/i.test(
+        url,
+      )
+    )
+      return switchDirectly(command, tab);
     const popup = popups.get(tab.windowId);
     if (popup) {
       const action = command === "finish" ? "release" : command;
@@ -130,6 +148,13 @@ export default defineBackground(() => {
       });
     } catch {
       if (command === "finish") return;
+      // Keep the centered overlay on ordinary Google results when permitted.
+      if (
+        /^https?:\/\/(?:www\.)?google\.(?:com|[a-z]{2}|(?:com|co)\.[a-z]{2})\/search(?:[/?#]|$)/i.test(
+          url,
+        )
+      )
+        return switchDirectly(command, tab);
       if (command === "palette")
         return chrome.action.openPopup({ windowId: tab.windowId });
       const session: Session = { first: command, pending: [] };

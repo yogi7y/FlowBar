@@ -24,7 +24,7 @@ The command palette excludes the active tab. The switcher shows it first as **Cu
 
 Chrome doesn't offer Tab as an extension command key. The optional Karabiner mapping sends Control+Q for each Control+Tab and preserves Shift for reverse. Tap Tab once and keep Control down until the field appears to enter search. After 350 ms of holding Tab, Karabiner holds F18 with Control. Kin then advances every 130 ms. Shift reverses direction and releasing Tab pauses the selection. On release of left Control it sends Control+Shift+9 to Kin's confirmation command. This covers taps where Chrome finishes loading Kin after the key is already up. Without the mapping, if Chrome misses a release, Enter confirms and Escape cancels. Check for conflicts in `chrome://extensions/shortcuts`.
 
-Kin leaves Command+T and the New Tab page alone. Search opens over the current page without dimming it. A new tab is created only when you submit a URL or web search. On restricted pages, including New Tab, Kin uses the toolbar popup for search and switching. Other platforms request Ctrl+Shift+K and Alt+Q / Alt+Shift+Q.
+Kin leaves Command+T and the New Tab page alone. Search opens over the current page without dimming it. A new tab is created only when you submit a URL or web search. On Chrome’s New Tab page, Ctrl+Tab switches directly without a popup. Google results use the centered overlay when available and switch directly otherwise. On these pages, if the overlay is unavailable, the search shortcut does nothing. Other restricted pages still use the toolbar popup. Other platforms request Ctrl+Shift+K and Alt+Q / Alt+Shift+Q.
 
 ## Development
 
