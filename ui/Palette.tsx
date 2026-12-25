@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LumaProvider } from "@luma/web";
 import { ArrowUpRight, CornerDownLeft, Globe, Search } from "lucide-react";
-import { results, type Item, type Row } from "../model";
+import { hasCredentials, results, type Item, type Row } from "../model";
 import "./style.css";
 
 type Props = {
@@ -36,6 +36,7 @@ export function Palette({ tabs, switching, popup, onPick, onCancel }: Props) {
   const [index, setIndex] = useState(switching ? 0 : -1);
   // A release may arrive immediately after a step, before React paints.
   const cursor = useRef(index);
+  const previous = useRef({ rows, tabs });
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const option = rows[index] ? "kin-row-" + index : undefined;
@@ -44,6 +45,18 @@ export function Palette({ tabs, switching, popup, onPick, onCancel }: Props) {
     cursor.current = next;
     setIndex(next);
   }
+
+  // Preserve the selected tab by identity when a different tab disappears.
+  // A removed match must never turn Enter into an unintended web search.
+  useLayoutEffect(() => {
+    const old = previous.current;
+    previous.current = { rows, tabs };
+    if (old.tabs === tabs) return;
+    const prior = old.rows[cursor.current];
+    if (!prior) return;
+    const next = rows.findIndex((row) => row.id === prior.id);
+    select(next);
+  }, [rows, tabs]);
 
   useLayoutEffect(() => {
     const update = () => setDark(media.matches);
@@ -185,7 +198,13 @@ export function Palette({ tabs, switching, popup, onPick, onCancel }: Props) {
               </button>
             ))}
           </div>
-          {!rows.length && <p role="status">No other tabs in this window</p>}
+          {!rows.length && (
+            <p role="status">
+              {hasCredentials(query)
+                ? "Remove the username and password from the URL."
+                : "No other tabs in this window"}
+            </p>
+          )}
         </section>
       </main>
     </LumaProvider>

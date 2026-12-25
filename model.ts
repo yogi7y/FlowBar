@@ -25,29 +25,42 @@ export function address(text: string) {
   )
     return;
   try {
-    const url = new URL(explicit ? text : "https://" + text);
+    const local = /^(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/?#]|$)/i.test(text);
+    const url = new URL(
+      explicit ? text : (local ? "http://" : "https://") + text,
+    );
     if (url.username || url.password || !url.hostname) return;
-    if (!explicit && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
-      url.protocol = "http:";
+
     return url;
   } catch {
     return;
   }
 }
+// Invalid ports and partially typed credentials can also fail URL parsing.
+// Never offer those strings to the browser's search provider.
+export function hasCredentials(input: string) {
+  const text = input.trim().replaceAll("\\", "/");
+  if (/^(?:[a-z][\w+.-]*:\/+|\/\/)[^/?#]*@/i.test(text)) return true;
+  return /^[^\s/?#@:]+:[^/?#]*@/.test(text);
+}
 export function results(tabs: Item[], query: string): Row[] {
   const text = query.trim();
+  if (hasCredentials(text)) return [];
   const url = address(text);
   const needle = (url?.hostname || text).toLowerCase();
+  const precise = url && (url.pathname !== "/" || url.search || url.hash);
   const rank = tabs
     .map((tab) => ({
       tab,
       score:
         url && tab.url === url.href
           ? 20000
-          : Math.max(
-              commandScore(tab.title, needle),
-              commandScore(tab.domain, needle),
-            ),
+          : url && (precise || !tab.url.startsWith(url.origin + "/"))
+            ? -Infinity
+            : Math.max(
+                commandScore(tab.title, needle),
+                commandScore(tab.domain, needle),
+              ),
     }))
     .filter((r) => r.score >= 0)
     .sort((a, b) => b.score - a.score);
@@ -68,7 +81,7 @@ export function results(tabs: Item[], query: string): Row[] {
           domain: "New tab",
           value: text,
         };
-    const precise = url && (url.pathname !== "/" || url.search || url.hash);
+
     const i = rank.findIndex((r) => r.score < (precise ? 20000 : 10));
     rows.splice(i === -1 ? rows.length : i, 0, action);
   }

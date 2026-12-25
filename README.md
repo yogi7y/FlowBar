@@ -18,7 +18,7 @@ Kin searches open tabs and switches between recent tabs in the current Chrome wi
 | Control+Q                           | Release Control to switch to the previous tab. Hold Control and press Q repeatedly to cycle |
 | Control+Shift+Q                     | Cycle backwards                                                                             |
 
-An empty search lists recent tabs, excluding the active tab. Enter does nothing until you select one. A quick release skips the switcher animation. If Chrome misses the release during startup, Enter confirms and Escape cancels.
+An empty search lists recent tabs, excluding the active tab. Enter does nothing until you select one. A quick release skips the switcher animation. Chrome can deliver a shortcut after the modifier has already been released. If Kin sees neither a release nor evidence of a hold within 400 ms of mounting, it treats the shortcut as a tap. A second cycle command or a key event with the modifier down cancels that fallback. A completely silent hold can therefore act like a tap.
 
 Check `chrome://extensions/shortcuts` for conflicts with other extensions. Chrome owns Command+T by default and does not offer Tab as an extension command key. On a blank Chrome New Tab, Kin opens the centered palette in a new tab in the same window so keyboard focus goes to search. Escape closes that tab. Enter loads the destination in it and leaves the original blank tab intact. Kin does not replace the default New Tab page or install a system remapper. On restricted pages, search uses the toolbar popup and cycle commands immediately activate a tab without an overlay. Other platforms request Ctrl+Shift+K and Alt+Q / Alt+Shift+Q.
 
@@ -42,4 +42,4 @@ The Chromium suite runs a disposable copy of the build. It grants access to a lo
 
 ## Privacy
 
-Kin has no account, analytics or server. It reads tab titles and URLs locally and does not save them. The tabs permission supplies tab metadata, favicon supplies Chrome-managed icons, and activeTab and scripting let a user gesture mount the overlay. Search sends submitted terms to the browser's configured search engine. Opening a URL navigates to that website. Kin requests no permanent website access.
+Kin has no account, analytics or server. It reads tab titles and URLs locally and does not save them. The tabs permission supplies tab metadata, favicon supplies Chrome-managed icons, and activeTab and scripting let a user gesture mount the overlay. Search sends submitted terms to the browser's configured search engine. Opening a URL navigates to that website. Kin blocks URLs containing login credentials from becoming search actions. If a selected tab closes, Kin clears the selection so Enter cannot silently submit the query. Kin requests no permanent website access.

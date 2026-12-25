@@ -2,7 +2,7 @@ import { defineBackground } from "wxt/utils/define-background";
 
 // Runs in Chrome's isolated world. Keep tab data and keyboard input in the
 // extension frame, and keep the frame's one-use connection name off the page DOM.
-function mount(command: string, tabId: number) {
+function mount(command: string, tabId: number, modifier: string) {
   const state = globalThis as typeof globalThis & {
     kin?: (command: string) => void;
   };
@@ -21,7 +21,7 @@ function mount(command: string, tabId: number) {
   frame.src =
     chrome.runtime.getURL("palette.html") +
     "#" +
-    [tabId, nonce, command].join("/");
+    [tabId, nonce, command, modifier].join("/");
   frame.title = "Kin tab palette";
   host.style.cssText =
     "all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;display:block!important;";
@@ -34,6 +34,7 @@ function mount(command: string, tabId: number) {
     delete state.kin;
     clearTimeout(timeout);
     window.removeEventListener("keyup", release, true);
+    window.removeEventListener("keydown", release, true);
     chrome.runtime.onConnect.removeListener(connect);
     host.remove();
     channel?.disconnect();
@@ -45,8 +46,9 @@ function mount(command: string, tabId: number) {
     else pending.push(action);
   }
   function release(e: KeyboardEvent) {
-    if (e.isTrusted && switching && (e.key === "Control" || e.key === "Alt"))
-      send("release");
+    if (!switching || !e.isTrusted) return;
+    if (e.type === "keyup" && e.key === modifier) send("release");
+    else if (e.getModifierState(modifier)) send("held");
   }
   function connect(port: chrome.runtime.Port) {
     if (port.name !== nonce || port.sender?.id !== chrome.runtime.id) return;
@@ -67,9 +69,18 @@ function mount(command: string, tabId: number) {
   };
   chrome.runtime.onConnect.addListener(connect);
   window.addEventListener("keyup", release, true);
+  window.addEventListener("keydown", release, true);
   root.append(frame);
   document.documentElement.append(host);
   if (!switching) frame.focus();
+  else if (
+    origin instanceof HTMLIFrameElement ||
+    origin instanceof HTMLFrameElement
+  ) {
+    // A keyup in a child document never bubbles to our top-level listener.
+    host.tabIndex = -1;
+    host.focus({ preventScroll: true });
+  }
 }
 export default defineBackground(() => {
   chrome.commands.onCommand.addListener(async (command, source) => {
@@ -102,7 +113,11 @@ export default defineBackground(() => {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: mount,
-        args: [command, tab.id],
+        args: [
+          command,
+          tab.id,
+          navigator.platform.startsWith("Mac") ? "Control" : "Alt",
+        ],
       });
     } catch {
       if (command === "palette") {

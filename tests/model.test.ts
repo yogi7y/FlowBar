@@ -27,3 +27,40 @@ test.each([
   "chrome://settings",
   "https://me:password@host.org",
 ])("does not navigate to %s", (v) => expect(address(v)).toBeUndefined());
+
+test.each([
+  "https://dummy:sample@example.invalid/",
+  "https://dummy@example.invalid",
+  "user:secret@localhost:3000",
+  "//user:secret@example.invalid",
+  "https://user:secret@localhost:invalid",
+  "https://u%40x:p%20w@example.org/a",
+])("blocks credentials before creating any action for %s", (input) => {
+  expect(results(tabs, input)).toEqual([]);
+});
+test("email searches and @ in paths still work", () => {
+  expect(results([], "name@example.org")[0].kind).toBe("search");
+  expect(results([], "https://example.org/@name")[0].kind).toBe("url");
+});
+test("ports and explicit origins distinguish local apps", () => {
+  const local = [
+    {
+      id: 1,
+      title: "App",
+      domain: "localhost",
+      url: "http://localhost:3000/app",
+    },
+  ];
+  for (const query of [
+    "localhost:4000",
+    "http://localhost:4000",
+    "https://localhost:3000",
+    "localhost",
+    "http://localhost:80",
+  ])
+    expect(results(local, query)[0].kind).toBe("url");
+  expect(results(local, "localhost:3000")[0].id).toBe(1);
+  expect(results(local, "localhost:3000/app")[0].id).toBe(1);
+});
+test("preserves an explicit port before URL normalization", () =>
+  expect(address("localhost:443")?.href).toBe("http://localhost:443/"));

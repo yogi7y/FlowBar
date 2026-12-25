@@ -138,6 +138,7 @@ try {
     return frame;
   }
   const [a, b, c] = pages;
+  const modifier = process.platform === "darwin" ? "Control" : "Alt";
   await c.locator("input").focus();
   const frame = await open(c);
   assert.equal(await frame.getByRole("option").count(), 2);
@@ -168,7 +169,7 @@ try {
   await c.keyboard.press("Enter");
   await waitFor(async () => (await active()) === "Alpha");
   await a.emulateMedia({ colorScheme: "dark" });
-  await a.keyboard.down("Control");
+  await a.keyboard.down(modifier);
   const sw = await open(a, "cycle");
   await trigger("cycle");
   await waitFor(async () =>
@@ -178,19 +179,97 @@ try {
   await waitFor(async () =>
     /Charlie/.test(await sw.locator("[aria-selected=true]").innerText()),
   );
-  await a.keyboard.up("Control");
+  await a.keyboard.up(modifier);
   await waitFor(async () => (await active()) === "Charlie");
   console.log("PASS fuzzy selection, hold, cycle, reverse, release");
   for (const [page, expected] of [
     [c, "Alpha"],
     [a, "Charlie"],
   ]) {
-    await page.keyboard.down("Control");
+    await page.keyboard.down(modifier);
     await trigger("cycle");
-    await page.keyboard.up("Control");
+    await page.keyboard.up(modifier);
     await waitFor(async () => (await active()) === expected);
   }
   console.log("PASS immediate release twice without waiting for UI");
+
+  const otherModifier = modifier === "Control" ? "Alt" : "Control";
+  const focused = await open(c);
+  const input = focused.getByRole("combobox");
+  await input.fill("https://dummy:sample@example.invalid/");
+  assert.match(await focused.getByRole("status").innerText(), /password/);
+  assert.equal(await focused.getByRole("option").count(), 0);
+  await c.keyboard.press("Enter");
+  await c.keyboard.press("Meta+Enter");
+  await input.fill("127.0.0.1:1");
+  assert.match(
+    await focused.locator("[aria-selected=true]").innerText(),
+    /^Open /,
+  );
+  await c.keyboard.press("Escape");
+  await waitFor(() => c.frames().length === 1);
+  console.log("PASS credential blocking and different localhost ports");
+
+  // Releasing Option during a Control hold must not choose a tab, even
+  // after the no-event recovery deadline.
+  await c.keyboard.down(modifier);
+  const held = await open(c, "cycle");
+  await c.keyboard.press(otherModifier);
+  await c.waitForTimeout(550);
+  assert.equal(await active(), "Charlie");
+  assert.equal(await held.getByRole("dialog").count(), 1);
+  await c.keyboard.press("Escape");
+  await c.keyboard.up(modifier);
+  await waitFor(() => c.frames().length === 1);
+  console.log("PASS unrelated modifier release and sustained hold");
+
+  async function returnToCharlie() {
+    await waitFor(async () => (await active()) === "Alpha");
+    await waitFor(
+      () => !c.frames().some((f) => f.url().includes("/palette.html")),
+    );
+    await trigger("cycle");
+    await a.keyboard.press(modifier);
+    await waitFor(async () => (await active()) === "Charlie");
+  }
+  await c.evaluate(() => {
+    const embedded = document.createElement("iframe");
+    embedded.srcdoc = "<input>";
+    document.body.append(embedded);
+  });
+  await c.frameLocator("iframe").locator("input").focus();
+  assert.equal(
+    await c.evaluate(() => document.activeElement.tagName),
+    "IFRAME",
+  );
+  await c.keyboard.down(modifier);
+  await trigger("cycle");
+  await c.keyboard.up(modifier);
+  await returnToCharlie();
+  await c.evaluate(() => document.querySelector("iframe").remove());
+  // Simulate the OS having delivered keyup before the worker starts.
+  await c.keyboard.press(modifier);
+  await trigger("cycle");
+  await returnToCharlie();
+  console.log("PASS releases from an embedded input and before injection");
+
+  const stale = await open(c);
+  await stale.getByRole("combobox").fill("Bravo");
+  assert.match(
+    await stale.locator("[aria-selected=true]").innerText(),
+    /^Bravo/,
+  );
+  await b.close();
+  await waitFor(async () => (await stale.getByRole("option").count()) === 1);
+  assert.equal(await stale.locator("[aria-selected=true]").count(), 0);
+  await c.keyboard.press("Enter");
+  assert.equal(await stale.getByRole("dialog").count(), 1);
+  assert.equal(ctx.pages().length, 2);
+  await c.keyboard.press("Escape");
+  await waitFor(() => c.frames().length === 1);
+  console.log(
+    "PASS closed tab disappears without submitting its title as a search",
+  );
   const url = await open(c);
   await url.getByRole("combobox").fill(base + "/Delta");
   const created = ctx.waitForEvent("page");
