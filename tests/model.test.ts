@@ -22,7 +22,7 @@ test("local dev sites", () =>
   expect(address("localhost:3000")?.href).toBe("http://localhost:3000/"));
 test.each([
   "javascript:alert(1)",
-  "file:///tmp",
+  "file://remote/share",
   "data:text/html,x",
   "chrome://settings",
   "https://me:password@host.org",
@@ -263,7 +263,7 @@ test("skip folders, scripts and credentialed bookmarks", () => {
     "javascript:alert(1)",
     "data:text/html,abc",
     "https://user:pass@docs.org",
-    "file:///tmp",
+    "file://remote/share",
     "https://docs.org",
   ];
   expect(
@@ -289,4 +289,47 @@ test("partial addresses suggest bookmarks without overriding the typed URL", () 
     "url",
     "bookmark",
   ]);
+});
+
+const startFile =
+  "file:///Users/test/Development/home-lab/apps/web/start-page/index.html";
+test.each([
+  [startFile, startFile],
+  [
+    "file:///tmp/My page.html?mode=home#top",
+    "file:///tmp/My%20page.html?mode=home#top",
+  ],
+  ["FILE://localhost/tmp/My%20page.html", "file:///tmp/My%20page.html"],
+  ["/tmp/100% #1?.html", "file:///tmp/100%25%20%231%3F.html"],
+  ["file:///tmp/user@example.com", "file:///tmp/user@example.com"],
+])("opens local file %s without suggestions", (input, expected) => {
+  expect(canSuggest(input)).toBe(false);
+  expect(results([], input)).toMatchObject([{ kind: "url", value: expected }]);
+});
+test.each([
+  "file:",
+  "file://",
+  "file://server/share",
+  "file:////server/share",
+  "file://user@server/share",
+  "file:relative",
+  "file:///tmp/\\share",
+])("keeps invalid or remote file input local: %s", (input) => {
+  expect(canSuggest(input)).toBe(false);
+  expect(results([], input)).toEqual([]);
+});
+test("local bookmarks and already-open files", () => {
+  const pages = savedPages([
+    { title: "Home lab", id: "1", url: startFile, syncing: false },
+  ]);
+  expect(results([], "Home lab", [], pages)[0]).toMatchObject({
+    kind: "bookmark",
+    value: startFile,
+    domain: "Local file",
+  });
+  const open = [
+    { id: 1, title: "Index", domain: "Local file", url: startFile },
+  ];
+  expect(results(open, startFile, [], pages)[0].kind).toBe("tab");
+  expect(results(open, "Home lab", [], pages)[0].kind).toBe("tab");
 });

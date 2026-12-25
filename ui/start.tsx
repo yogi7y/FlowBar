@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { hasCredentials, type Row, type Item } from "../model";
+import { hasCredentials, isFileInput, type Row, type Item } from "../model";
 import { Palette } from "./Palette";
 export function toItem(t: chrome.tabs.Tab): Item {
   const url = t.url || t.pendingUrl || "";
@@ -17,14 +17,19 @@ export function toItem(t: chrome.tabs.Tab): Item {
     id: t.id!,
     title: t.title || domain || "New tab",
     url,
-    domain,
+    domain: url.startsWith("file:") ? "Local file" : domain,
     icon: t.favIconUrl ? icon.href : undefined,
   };
 }
 export function destination(row: Row) {
   if (!row.value) return;
   if (row.kind === "url" || row.kind === "bookmark") return row.value;
-  if (row.kind !== "search" || hasCredentials(row.value)) return;
+  if (
+    row.kind !== "search" ||
+    hasCredentials(row.value) ||
+    isFileInput(row.value)
+  )
+    return;
   const url = new URL("https://www.google.com/search");
   url.searchParams.set("q", row.value);
   return url.href;

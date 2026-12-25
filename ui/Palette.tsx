@@ -8,7 +8,13 @@ import {
   Globe,
   Search,
 } from "lucide-react";
-import { hasCredentials, results, type Item, type Row } from "../model";
+import {
+  hasCredentials,
+  isFileInput,
+  results,
+  type Item,
+  type Row,
+} from "../model";
 import { canSuggest } from "../suggestions";
 import "./style.css";
 
@@ -212,7 +218,7 @@ export function Palette({
       else if (k === "enter") {
         const { rows } = previous.current;
         const row =
-          event.metaKey && query.trim()
+          event.metaKey && query.trim() && !isFileInput(query)
             ? rows.length
               ? {
                   id: "search",
@@ -351,7 +357,9 @@ export function Palette({
             <p role="status">
               {hasCredentials(query)
                 ? "Remove the username and password from the URL."
-                : "No tabs in this window"}
+                : isFileInput(query)
+                  ? "Enter a local path or a file:/// URL."
+                  : "No tabs in this window"}
             </p>
           )}
         </section>

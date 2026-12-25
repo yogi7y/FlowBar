@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { createServer } from "node:http";
 import { mkdtemp, cp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 const root = await mkdtemp(join(tmpdir(), "flowbar-"));
@@ -113,6 +114,30 @@ try {
   await fresh.goto("chrome://newtab/");
   const field = fresh.getByRole("combobox");
   await field.waitFor();
+  const localFile = join(root, "Start page.html");
+  await writeFile(
+    localFile,
+    "<title>Local start</title><h1>Local file opened</h1>",
+  );
+  const fileURL = pathToFileURL(localFile).href;
+  await field.fill(fileURL);
+  await field.press("Enter");
+  await fresh.getByText("Local file opened").waitFor();
+  assert.equal(fresh.url(), fileURL);
+  assert.equal(ctx.pages().length, 1);
+  await fresh.goto(base + "/FileTest");
+  const fileFrame = await open(fresh);
+  await fileFrame.getByRole("combobox").fill(localFile);
+  const fileOpened = ctx.waitForEvent("page");
+  await fresh.keyboard.press("Meta+Enter");
+  const localPage = await fileOpened;
+  await localPage.getByText("Local file opened").waitFor();
+  assert.equal(localPage.url(), fileURL);
+  assert.deepEqual(await worker.evaluate(() => self.requests), []);
+  await localPage.close();
+  await fresh.goto("chrome://newtab/");
+  await field.waitFor();
+  console.log("PASS local file opened from New Tab and overlay without Google");
   await field.focus();
   await trigger("compose");
   assert.equal(ctx.pages().length, 1);

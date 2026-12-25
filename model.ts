@@ -17,7 +17,26 @@ export type Row = {
   kind: "tab" | "bookmark" | "url" | "search";
   value?: string;
 };
+export function isFileInput(text: string) {
+  return /^(?:file:|\/)/i.test(text.trim());
+}
+
 export function address(text: string) {
+  if (isFileInput(text)) {
+    // Local files only. UNC shares and remote file hosts are not local paths.
+    if (text.startsWith("//") || /[\\\p{Cc}]/u.test(text)) return;
+    try {
+      if (text.startsWith("/")) {
+        const file = new URL("file:///");
+        file.pathname = text.replaceAll("%", "%25");
+        return file;
+      }
+      if (!/^file:\/\/(?:localhost)?\/(?!\/)/i.test(text)) return;
+      const file = new URL(text);
+      if (!file.host && !file.pathname.startsWith("//")) return file;
+    } catch {}
+    return;
+  }
   if (!text || /\s/.test(text)) return;
   const explicit = /^https?:\/\//i.test(text);
   const host = text.split(/[/?#]/, 1)[0].replace(/:\d+$/, "");
@@ -65,10 +84,10 @@ export function savedPages(
   const pages: SavedPage[] = [];
   function visit(node: chrome.bookmarks.BookmarkTreeNode) {
     node.children?.forEach(visit);
-    if (!node.url || !/^https?:\/\//i.test(node.url)) return;
+    if (!node.url || !/^(?:https?|file):\/\//i.test(node.url)) return;
     const url = address(node.url);
     if (!url) return;
-    const domain = url.hostname.replace(/^www\./, "");
+    const domain = url.hostname.replace(/^www\./, "") || "Local file";
     pages.push({ title: node.title.trim() || domain, url: url.href, domain });
   }
   nodes.forEach(visit);
@@ -84,12 +103,14 @@ export function results(
   const text = query.trim();
   if (hasCredentials(text)) return [];
   const url = address(text);
+  if (!url && isFileInput(text)) return [];
   const needle = (url?.hostname || text).toLowerCase();
   const precise = url && (url.pathname !== "/" || url.search || url.hash);
   if (!text) return tabs.map((tab) => ({ ...tab, kind: "tab" }));
 
   function score(page: SavedPage) {
     if (url && page.url === url.href) return 20000;
+    if (url?.protocol === "file:") return -Infinity;
     if (url && !page.url.startsWith(url.origin + "/")) return -Infinity;
     // Keep explicit navigation ahead of partial path matches.
     if (url && precise) return page.url.startsWith(url.href) ? 1 : -Infinity;

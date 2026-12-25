@@ -19,7 +19,8 @@ async function start() {
   async function pick(row: Row) {
     if (row.kind !== "tab") {
       const url = destination(row);
-      if (url) location.assign(url);
+      if (url?.startsWith("file:")) await chrome.tabs.update(id, { url });
+      else if (url) location.assign(url);
       return;
     }
     try {
