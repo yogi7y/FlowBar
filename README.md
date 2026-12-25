@@ -18,11 +18,11 @@ Kin searches open tabs and switches between recent tabs in the current Chrome wi
 | Control+Q                           | Release Control to switch to the previous tab. Hold Control and press Q repeatedly to cycle |
 | Control+Shift+Q                     | Cycle backwards                                                                             |
 
-An empty search lists recent tabs, excluding the active tab. Enter does nothing until you select one. A quick release skips the switcher animation. Hold Control as long as you need. Press Q again to advance or Shift+Q to reverse. The menu commits on release and Escape cancels.
+The command palette excludes the active tab. The switcher shows it first as **Current** and highlights the previous tab. A quick release switches immediately. To search, tap Q once while holding Control, wait for the search field to appear, then release Control. Type a title or domain and press Enter to select a matching tab. Escape cancels. Cycling before releasing Control commits the highlighted tab.
 
 ### Control+Tab on macOS
 
-Chrome doesn't offer Tab as an extension command key. The optional Karabiner mapping sends Control+Q for each Control+Tab and preserves Shift for reverse. After 350 ms of holding Tab, Karabiner holds F18 with Control. Kin then advances every 130 ms. Shift reverses direction and releasing Tab pauses the selection. On release of left Control it sends Control+Shift+9 to Kin's confirmation command. This covers taps where Chrome finishes loading Kin after the key is already up. Without the mapping, if Chrome misses a release, Enter confirms and Escape cancels. Check for conflicts in `chrome://extensions/shortcuts`.
+Chrome doesn't offer Tab as an extension command key. The optional Karabiner mapping sends Control+Q for each Control+Tab and preserves Shift for reverse. Tap Tab once and keep Control down until the field appears to enter search. After 350 ms of holding Tab, Karabiner holds F18 with Control. Kin then advances every 130 ms. Shift reverses direction and releasing Tab pauses the selection. On release of left Control it sends Control+Shift+9 to Kin's confirmation command. This covers taps where Chrome finishes loading Kin after the key is already up. Without the mapping, if Chrome misses a release, Enter confirms and Escape cancels. Check for conflicts in `chrome://extensions/shortcuts`.
 
 Kin leaves Command+T and the New Tab page alone. Search opens over the current page without dimming it. A new tab is created only when you submit a URL or web search. On restricted pages, including New Tab, Kin uses the toolbar popup for search and switching. Other platforms request Ctrl+Shift+K and Alt+Q / Alt+Shift+Q.
 

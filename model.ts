@@ -5,12 +5,14 @@ export type Item = {
   domain: string;
   url: string;
   icon?: string;
+  current?: boolean;
 };
 export type Row = {
   id: number | string;
   title: string;
   domain: string;
   icon?: string;
+  current?: boolean;
   kind: "tab" | "url" | "search";
   value?: string;
 };

@@ -212,10 +212,31 @@ try {
     original.equals(await corner()),
     "Switcher changed page pixels outside the panel",
   );
-  await c.keyboard.press("Escape");
   await c.keyboard.up(modifier);
-  await waitFor(() => c.frames().length === 1);
-  console.log("PASS unrelated modifier release and sustained hold");
+  await trigger("finish");
+  const tabSearch = held.getByRole("combobox");
+  assert.equal(
+    await held.evaluate(() => document.activeElement.tagName),
+    "INPUT",
+  );
+  assert.match(
+    await held.getByRole("option").first().innerText(),
+    /Charlie.*Current/s,
+  );
+  await c.keyboard.type("zzz");
+  await c.keyboard.press("Enter");
+  assert.equal(await held.getByRole("option").count(), 0);
+  assert.equal(ctx.pages().length, tabCount);
+  await tabSearch.fill("Alph");
+  await c.keyboard.press(modifier);
+  await trigger("finish");
+  assert.equal(await active(), "Charlie");
+  await c.keyboard.press("Enter");
+  await waitFor(async () => (await active()) === "Alpha");
+  await c.bringToFront();
+  console.log(
+    "PASS single hold, focused tab search, duplicate release and Enter",
+  );
 
   const extra = await ctx.newPage();
   await extra.goto(base + "/Delta");
@@ -239,12 +260,12 @@ try {
           rows.findIndex((row) => row.getAttribute("aria-selected") === "true"),
         );
     const start = await index();
-    assert.equal(await menu.getByRole("option").count(), 3);
+    assert.equal(await menu.getByRole("option").count(), 4);
     const flags = direction === 1 ? 2 : 10;
     await signal("rawKeyDown", flags);
     for (let i = 1; i <= 4; i++)
       await waitFor(
-        async () => (await index()) === (start + direction * i + 6) % 3,
+        async () => (await index()) === (start + direction * i + 8) % 4,
       );
     await signal("keyUp", flags);
     const paused = await index();
@@ -383,10 +404,29 @@ try {
     "chrome://newtab/",
   );
   await trigger("finish");
+  await blank.waitForTimeout(250);
+  assert.equal(
+    await worker.evaluate(
+      async () =>
+        (await chrome.runtime.getContexts({ contextTypes: ["POPUP"] })).length,
+    ),
+    1,
+  );
+  await trigger("palette");
+  await waitFor(() =>
+    worker.evaluate(
+      async () =>
+        !(await chrome.runtime.getContexts({ contextTypes: ["POPUP"] })).length,
+    ),
+  );
+  await trigger("cycle");
+  await trigger("finish");
   await waitFor(() =>
     worker.evaluate(async (id) => (await chrome.tabs.get(id)).active, previous),
   );
-  console.log("PASS restricted page holds selection until release");
+  console.log(
+    "PASS restricted page keeps search open on release and switches on tap",
+  );
 } finally {
   await ctx?.close();
   server.close();

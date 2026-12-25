@@ -152,7 +152,7 @@ p {
   input {
     font: var(--body-md);
   }
-  [role="option"] small {
+  [role="option"] small:not(.current) {
     display: none;
   }
 }

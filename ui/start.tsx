@@ -47,6 +47,9 @@ function listen(
   const queue: string[] = [];
   let mounted = false;
   const switching = command === "cycle" || command === "reverse";
+  let visible = false;
+  let cycled = command === "reverse";
+  let searching = false;
   function dispatch(action: string) {
     if (action === "release")
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
@@ -57,10 +60,20 @@ function listen(
       );
   }
   function receive(action: string) {
+    // Chrome may deliver both the physical keyup and Karabiner's finish.
+    // Once search is latched, neither can submit the input.
+    if (action === "release") {
+      if (visible && !cycled) searching = true;
+      if (searching) return;
+    } else if (action === "cycle" || action === "reverse") cycled = true;
     if (!mounted) queue.push(action);
     else dispatch(action);
   }
   if (switching) {
+    document.body.style.opacity = "0";
+    window.addEventListener("input", () => {
+      searching = true;
+    });
     // Karabiner holds F18 only after the initial Tab tap becomes a long press.
     let timer: number | undefined;
     let backward = false;
@@ -97,7 +110,12 @@ function listen(
     if (!(await render(id === undefined ? undefined : port, command, id)))
       return;
     mounted = true;
-    if (command === "reverse") dispatch("reverse");
+    if (switching) {
+      setTimeout(() => {
+        visible = true;
+        document.body.style.opacity = "1";
+      }, 150);
+    }
     queue.forEach(dispatch);
   }
   port.onMessage.addListener((action) =>
@@ -146,10 +164,7 @@ async function render(
     )
     .sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0))
     .map(toItem);
-  if (switching && !tabs.length) {
-    close();
-    return false;
-  }
+  if (switching) tabs.unshift({ ...toItem(active), current: true });
   let busy = false;
   async function pick(row: Row) {
     if (
@@ -161,6 +176,7 @@ async function render(
     busy = true;
     try {
       if (row.kind === "tab") {
+        if (row.current) return close();
         const target = await chrome.tabs.get(Number(row.id));
         if (target.windowId !== windowId) {
           busy = false;
@@ -198,10 +214,6 @@ async function render(
       if (!busy) close();
     });
   }
-  if (switching) {
-    document.body.style.opacity = "0";
-    setTimeout(() => (document.body.style.opacity = "1"), 150);
-  }
 
   function paint() {
     flushSync(() =>
@@ -209,6 +221,7 @@ async function render(
         <Palette
           popup={!port}
           switching={switching}
+          reverse={command === "reverse"}
           tabs={tabs}
           onPick={pick}
           onCancel={close}

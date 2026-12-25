@@ -7,6 +7,7 @@ import "./style.css";
 type Props = {
   tabs: Item[];
   switching: boolean;
+  reverse: boolean;
   popup: boolean;
   onPick: (row: Row) => void;
   onCancel: () => void;
@@ -26,14 +27,30 @@ function Icon({ row }: { row: Row }) {
   );
 }
 
-export function Palette({ tabs, switching, popup, onPick, onCancel }: Props) {
+export function Palette({
+  tabs,
+  switching,
+  reverse,
+  popup,
+  onPick,
+  onCancel,
+}: Props) {
   const [media] = useState(() =>
     window.matchMedia("(prefers-color-scheme: dark)"),
   );
   const [dark, setDark] = useState(media.matches);
   const [query, setQuery] = useState("");
-  const rows = useMemo(() => results(tabs, query), [tabs, query]);
-  const [index, setIndex] = useState(switching ? 0 : -1);
+  const rows = useMemo(() => {
+    const matches = results(tabs, query);
+    return switching ? matches.filter((row) => row.kind === "tab") : matches;
+  }, [tabs, query, switching]);
+  const initial = switching
+    ? reverse
+      ? tabs.length - 1
+      : Math.min(1, tabs.length - 1)
+    : -1;
+  const placeholder = switching ? "Search tabs" : "Search tabs or enter a URL";
+  const [index, setIndex] = useState(initial);
   // A release may arrive immediately after a step, before React paints.
   const cursor = useRef(index);
   const previous = useRef({ rows, tabs });
@@ -65,9 +82,7 @@ export function Palette({ tabs, switching, popup, onPick, onCancel }: Props) {
   }, [media]);
 
   useLayoutEffect(() => {
-    setQuery("");
-    select(switching ? 0 : -1);
-    (input.current ?? list.current)?.focus({ preventScroll: true });
+    input.current?.focus({ preventScroll: true });
   }, [switching]);
 
   useLayoutEffect(() => {
@@ -100,17 +115,17 @@ export function Palette({ tabs, switching, popup, onPick, onCancel }: Props) {
             ? rows.find((item) => item.kind !== "tab")
             : rows[cursor.current];
         if (row) onPick(row);
-        else if (switching) onCancel();
+        else if (switching && !query.trim()) onCancel();
       } else if (
         k === "arrowdown" ||
         (event.ctrlKey && k === "n") ||
-        (switching && k === "arrowright")
+        (switching && !query && k === "arrowright")
       )
         step(1);
       else if (
         k === "arrowup" ||
         (event.ctrlKey && k === "p") ||
-        (switching && k === "arrowleft")
+        (switching && !query && k === "arrowleft")
       )
         step(-1);
       else if (k !== "tab") return;
@@ -122,7 +137,7 @@ export function Palette({ tabs, switching, popup, onPick, onCancel }: Props) {
       window.removeEventListener("kin-step", cycle);
       window.removeEventListener("keydown", key);
     };
-  }, [rows, switching, onCancel, onPick]);
+  }, [rows, switching, query, onCancel, onPick]);
 
   return (
     <LumaProvider theme={dark ? "Rose Dark" : "Sage Light"}>
@@ -137,42 +152,40 @@ export function Palette({ tabs, switching, popup, onPick, onCancel }: Props) {
           aria-modal="true"
           aria-label={switching ? "Switch tabs" : "Kin"}
         >
-          {!switching && (
-            <div className="bar">
-              <Search size={22} aria-hidden />
-              <input
-                ref={input}
-                role="combobox"
-                aria-controls="kin-list"
-                aria-expanded="true"
-                aria-autocomplete="list"
-                aria-activedescendant={option}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="Search tabs or enter a URL"
-                aria-label="Search tabs or enter a URL"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  select(e.target.value.trim() ? 0 : -1);
-                }}
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label="Dismiss"
-                onClick={onCancel}
-              >
-                <kbd>esc</kbd>
-              </button>
-            </div>
-          )}
+          <div className="bar">
+            <Search size={22} aria-hidden />
+            <input
+              ref={input}
+              role="combobox"
+              aria-controls="kin-list"
+              aria-expanded="true"
+              aria-autocomplete="list"
+              aria-activedescendant={option}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={placeholder}
+              aria-label={placeholder}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                select(e.target.value.trim() ? 0 : initial);
+              }}
+            />
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="Dismiss"
+              onClick={onCancel}
+            >
+              <kbd>esc</kbd>
+            </button>
+          </div>
           <div
             id="kin-list"
             role="listbox"
             ref={list}
             tabIndex={-1}
-            aria-activedescendant={switching ? option : undefined}
+
             aria-label={query.trim() ? "Results" : "Recent tabs"}
           >
             {rows.map((row, i) => (
@@ -188,6 +201,7 @@ export function Palette({ tabs, switching, popup, onPick, onCancel }: Props) {
               >
                 <Icon row={row} />
                 <span>{row.title}</span>
+                {row.current && <small className="current">Current</small>}
                 <small>{row.domain}</small>
                 {i === index &&
                   (switching ? (
@@ -202,7 +216,9 @@ export function Palette({ tabs, switching, popup, onPick, onCancel }: Props) {
             <p role="status">
               {hasCredentials(query)
                 ? "Remove the username and password from the URL."
-                : "No other tabs in this window"}
+                : switching
+                  ? "No matching tabs"
+                  : "No other tabs in this window"}
             </p>
           )}
         </section>
