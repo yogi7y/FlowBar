@@ -56,7 +56,7 @@ function listen(port: chrome.runtime.Port, command: string, id?: number) {
     if (action === "palette") window.close();
     else
       window.dispatchEvent(
-        new CustomEvent("flushbar-step", {
+        new CustomEvent("flowbar-step", {
           detail: action === "reverse" ? -1 : 1,
         }),
       );
@@ -145,7 +145,7 @@ async function render(
       if (row.kind === "tab") {
         removeTab(Number(row.id));
         close();
-      } else console.warn("FlushBar could not open this result", error);
+      } else console.warn("FlowBar could not open this result", error);
       return;
     }
     close();

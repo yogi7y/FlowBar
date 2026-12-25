@@ -5,10 +5,10 @@ import { defineBackground } from "wxt/utils/define-background";
 // extension frame, and keep the frame's one-use connection name off the page DOM.
 function mount(command: string, tabId: number) {
   const state = globalThis as typeof globalThis & {
-    flushbar?: (command: string) => void;
+    flowbar?: (command: string) => void;
   };
-  if (state.flushbar) {
-    state.flushbar(command);
+  if (state.flowbar) {
+    state.flowbar(command);
     return;
   }
 
@@ -23,7 +23,7 @@ function mount(command: string, tabId: number) {
     chrome.runtime.getURL("palette.html") +
     "#" +
     [tabId, nonce, command].join("/");
-  frame.title = "FlushBar tab palette";
+  frame.title = "FlowBar tab palette";
   host.style.cssText =
     "all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;display:block!important;";
   // Clip the cross-origin frame to the panel. Even an opaque frame canvas
@@ -39,8 +39,8 @@ function mount(command: string, tabId: number) {
   const pending: string[] = [];
   let channel: chrome.runtime.Port | undefined;
   function close() {
-    if (!host.isConnected && !state.flushbar) return;
-    delete state.flushbar;
+    if (!host.isConnected && !state.flowbar) return;
+    delete state.flowbar;
     clearTimeout(timeout);
 
     chrome.runtime.onConnect.removeListener(connect);
@@ -68,7 +68,7 @@ function mount(command: string, tabId: number) {
     pending.forEach(send);
   }
   const timeout = setTimeout(close, 5000);
-  state.flushbar = (next) => {
+  state.flowbar = (next) => {
     if (next === "palette") close();
     else send(next);
   };
@@ -133,9 +133,19 @@ export default defineBackground(() => {
     popup.pending.forEach((step) => port.postMessage(step));
   });
 
+  function openFlowBarTab(windowId: number) {
+    // An explicit extension URL gives the page focus instead of the omnibox.
+    return chrome.tabs.create({
+      windowId,
+      url: chrome.runtime.getURL("newtab.html"),
+    });
+  }
+
   async function handle(command: string, tab: chrome.tabs.Tab) {
     if (command === "previous") return previousTab(tab.windowId);
     if (!tab.id) return;
+    const compose = command === "compose";
+    if (compose) command = "palette";
     const url = tab.pendingUrl || tab.url || "";
     if (
       url === chrome.runtime.getURL("newtab.html") ||
@@ -143,10 +153,10 @@ export default defineBackground(() => {
         url,
       )
     ) {
-      // A different extension may own New Tab. Never open a fallback there.
-      await chrome.runtime
+      const focused = await chrome.runtime
         .sendMessage({ newTab: tab.id, command })
-        .catch(() => {});
+        .catch(() => false);
+      if (compose && !focused) await openFlowBarTab(tab.windowId);
       return;
     }
     const popup = popups.get(tab.windowId);
@@ -162,6 +172,10 @@ export default defineBackground(() => {
         args: [command, tab.id],
       });
     } catch {
+      if (compose) {
+        await openFlowBarTab(tab.windowId);
+        return;
+      }
       // Keep the centered overlay on ordinary Google results when permitted.
       if (
         /^https?:\/\/(?:www\.)?google\.(?:com|[a-z]{2}|(?:com|co)\.[a-z]{2})\/search(?:[/?#]|$)/i.test(
@@ -189,7 +203,10 @@ export default defineBackground(() => {
   // Serialize rapid toggles so each query sees the previous activation.
   let ordered = Promise.resolve();
   chrome.commands.onCommand.addListener((command, source) => {
-    if (!["palette", "cycle", "reverse", "previous"].includes(command)) return;
+    if (
+      !["palette", "compose", "cycle", "reverse", "previous"].includes(command)
+    )
+      return;
     ordered = ordered
       .then(async () => {
         const tab = source?.id
@@ -199,7 +216,7 @@ export default defineBackground(() => {
             )[0];
         if (tab) await handle(command, tab);
       })
-      .catch((error) => console.warn("FlushBar command failed", error));
+      .catch((error) => console.warn("FlowBar command failed", error));
     return ordered;
   });
 });

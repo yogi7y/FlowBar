@@ -1,12 +1,12 @@
-# FlushBar
+# FlowBar
 
-FlushBar searches open tabs and switches between recent tabs in the current Chrome window. It uses Manifest V3, WXT, React and [Luma](https://github.com/yogi7y/luma). Chrome 127 or later is required. macOS is the first tested platform.
+FlowBar searches open tabs and switches between recent tabs in the current Chrome window. It uses Manifest V3, WXT, React and [Luma](https://github.com/yogi7y/luma). Chrome 127 or later is required. macOS is the first tested platform.
 
-## Try FlushBar
+## Try FlowBar
 
 1. Extract the release zip, or build from source below.
 2. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked** and select the folder containing manifest.json.
-3. Open a few tabs and press **Command+K** on a regular web page. The toolbar button also opens FlushBar.
+3. Open a few tabs and press **Command+K** on a regular web page. The toolbar button also opens FlowBar.
 
 | macOS keys                          | Result                                                              |
 | ----------------------------------- | ------------------------------------------------------------------- |
@@ -19,13 +19,19 @@ FlushBar searches open tabs and switches between recent tabs in the current Chro
 | Control+Shift+Q                     | Move backwards                                                      |
 | Control+Shift+9                     | Switch immediately to the previous tab in this window               |
 
+### Command+T on macOS
+
+With the optional Karabiner rules, press Command+T to open FlowBar over the current page. Press Escape to go back, or pick a tab to switch to it. A search or URL opens in a new tab when you confirm it. If Chrome blocks the overlay or keeps focus in the address bar on New Tab, FlowBar opens in a separate tab ready for typing. Command+Option+T still opens Chrome’s New Tab page.
+
+In `chrome://extensions/shortcuts`, assign Command+Shift+Y to “Open FlowBar here or in a new tab on restricted pages” before enabling the Chrome remap. Chrome profiles without this binding won’t receive the mapped command.
+
 ### Control+Tab on macOS
 
 The optional Karabiner rule maps left Control+Tab to Control+Q, preserves Shift for reverse, and maps left Control+backtick to Control+Shift+9. Check assignments in `chrome://extensions/shortcuts`.
 
-Control+Tab shows **Current** first and highlights the previous tab. Release the keys and type to filter tabs by title or domain. Tap Tab to move the highlight or hold it with or without Control to keep moving. Shift reverses direction. Releasing Tab pauses without selecting. The Karabiner rule sends F18 after 350 ms of holding Control+Tab. FlushBar repeats every 130 ms. Enter or a click selects a result. Escape or clicking outside cancels. Control+backtick toggles the last two tabs directly.
+Control+Tab shows **Current** first and highlights the previous tab. Release the keys and type to filter tabs by title or domain. Tap Tab to move the highlight or hold it with or without Control to keep moving. Shift reverses direction. Releasing Tab pauses without selecting. The Karabiner rule sends F18 after 350 ms of holding Control+Tab. FlowBar repeats every 130 ms. Enter or a click selects a result. Escape or clicking outside cancels. Control+backtick toggles the last two tabs directly.
 
-Command+K and Control+Tab open the same palette. Open tabs and the exact search or URL action appear immediately. A bare domain like `github.com` opens a website. Dotted terms like `node.js` and `3.14` remain searches. Below your exact search, you’ll see up to 10 suggestions from Google. FlushBar keeps matching predictions visible while typing and pauses requests when Google rate-limits them. If suggestions fail, the local actions still work. Command+T opens FlushBar's New Tab page with the palette already visible. Chrome focuses its address bar first. Press Tab until the palette has focus (twice when the AI Mode shortcut is present), or click the field. Escape clears the query. Searches and URLs reuse this tab. Choosing an existing tab activates it. On Google results where Chrome blocks the overlay, only the direct toggle is available through these shortcuts. Other restricted pages use the toolbar popup.
+Command+K and Control+Tab open the same palette. Open tabs and the exact search or URL action appear immediately. A bare domain like `github.com` opens a website. Dotted terms like `node.js` and `3.14` remain searches. Below your exact search, you’ll see up to 10 suggestions from Google. FlowBar keeps matching predictions visible while typing and pauses requests when Google rate-limits them. If suggestions fail, the local actions still work. Without a shortcut remap, Command+T opens FlowBar's New Tab page with the palette already visible. Chrome focuses its address bar first. Press Tab until the palette has focus (twice when the AI Mode shortcut is present), or click the field. Escape clears the query. Searches and URLs reuse this tab. Choosing an existing tab activates it. On Google results where Chrome blocks the overlay, only the direct toggle is available through these shortcuts. Other restricted pages use the toolbar popup.
 
 ## Development
 
@@ -41,10 +47,10 @@ pnpm e2e
 pnpm zip
 ```
 
-The unpacked build is in `.output/chrome-mv3`. The archive is in `.output`. Use `pnpm dev` for WXT development. Luma is pinned in vendor/luma. Keep tab behavior in FlushBar.
+The unpacked build is in `.output/chrome-mv3`. The archive is in `.output`. Use `pnpm dev` for WXT development. Luma is pinned in vendor/luma. Keep tab behavior in FlowBar.
 
 The Chromium suite runs a disposable copy of the build. It grants access to a loopback fixture and invokes the registered command listener directly because headless key events do not grant activeTab. It exercises real tabs, windows, favicons and search dispatch. It intercepts search navigation. Verify physical key assignments and cold-start release timing separately in Chrome.
 
 ## Privacy
 
-FlushBar has no account, analytics or server. It reads tab titles and URLs locally and does not save them. The tabs permission supplies tab metadata, favicon supplies Chrome-managed icons, and activeTab and scripting let a user gesture mount the overlay. After 100 ms of inactivity, FlushBar sends eligible partial queries of 2–200 characters (including potential tab matches) directly to Google's unofficial autocomplete endpoint on `suggestqueries.google.com`. This is the only permanent host permission. Requests omit cookies and referrers. The extension worker keeps up to 100 recent queries and responses in memory for reuse for up to five minutes. Closing the worker clears them sooner. FlushBar skips predictions in incognito and filters URLs, email addresses, paths and common credential patterns. A partial phrase may be sent before you finish typing an address or secret. Filters cannot identify every sensitive phrase or single-word intranet name. Avoid typing secrets. Submitting a Google search opens google.com in a new tab, or in the current tab on the FlushBar New Tab page. Chrome's default search engine is unchanged. Opening a URL navigates to that website. FlushBar blocks URLs containing login credentials from becoming search actions. If a selected tab closes, FlushBar clears the selection so Enter cannot silently submit the query.
+FlowBar has no account, analytics or server. It reads tab titles and URLs locally and does not save them. The tabs permission supplies tab metadata, favicon supplies Chrome-managed icons, and activeTab and scripting let a user gesture mount the overlay. After 100 ms of inactivity, FlowBar sends eligible partial queries of 2–200 characters (including potential tab matches) directly to Google's unofficial autocomplete endpoint on `suggestqueries.google.com`. This is the only permanent host permission. Requests omit cookies and referrers. The extension worker keeps up to 100 recent queries and responses in memory for reuse for up to five minutes. Closing the worker clears them sooner. FlowBar skips predictions in incognito and filters URLs, email addresses, paths and common credential patterns. A partial phrase may be sent before you finish typing an address or secret. Filters cannot identify every sensitive phrase or single-word intranet name. Avoid typing secrets. Submitting a Google search opens google.com in a new tab, or in the current tab on the FlowBar New Tab page. Chrome's default search engine is unchanged. Opening a URL navigates to that website. FlowBar blocks URLs containing login credentials from becoming search actions. If a selected tab closes, FlowBar clears the selection so Enter cannot silently submit the query.

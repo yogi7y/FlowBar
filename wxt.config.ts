@@ -7,17 +7,20 @@ export default defineConfig({
     "@luma/web": resolve("vendor/luma/packages/web/src/index.tsx"),
   },
   manifest: {
-    name: "FlushBar — Tab Switcher & Command Palette",
+    name: "FlowBar — Tab Switcher & Command Palette",
     description:
       "Find open tabs, switch between recent tabs and search the web in the current window.",
     minimum_chrome_version: "127",
     host_permissions: ["https://suggestqueries.google.com/*"],
     permissions: ["activeTab", "scripting", "tabs", "favicon"],
-    action: { default_title: "Open FlushBar" },
+    action: { default_title: "Open FlowBar" },
     commands: {
       palette: {
         suggested_key: { default: "Ctrl+Shift+K", mac: "Command+K" },
         description: "Search tabs or open a new tab",
+      },
+      compose: {
+        description: "Open FlowBar here or in a new tab on restricted pages",
       },
       cycle: {
         suggested_key: { default: "Alt+Q", mac: "MacCtrl+Q" },

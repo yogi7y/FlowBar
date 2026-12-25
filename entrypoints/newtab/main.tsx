@@ -60,18 +60,21 @@ async function start() {
       .map(toItem);
     paint();
   }
-  chrome.runtime.onMessage.addListener(({ newTab, command }) => {
-    if (newTab !== id) return;
-    const input = document.querySelector("input");
-    input?.focus();
-    if (command === "palette") input?.select();
-    else
-      window.dispatchEvent(
-        new CustomEvent("flushbar-step", {
-          detail: command === "reverse" ? -1 : 1,
-        }),
-      );
-  });
+  chrome.runtime.onMessage.addListener(
+    ({ newTab, command }, _sender, respond) => {
+      if (newTab !== id) return;
+      const input = document.querySelector("input");
+      input?.focus();
+      respond(document.hasFocus() && document.activeElement === input);
+      if (command === "palette") input?.select();
+      else
+        window.dispatchEvent(
+          new CustomEvent("flowbar-step", {
+            detail: command === "reverse" ? -1 : 1,
+          }),
+        );
+    },
+  );
   document.addEventListener("visibilitychange", refresh);
   chrome.tabs.onRemoved.addListener(refresh);
   chrome.tabs.onCreated.addListener(refresh);

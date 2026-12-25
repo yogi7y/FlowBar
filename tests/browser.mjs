@@ -4,7 +4,7 @@ import { mkdtemp, cp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-const root = await mkdtemp(join(tmpdir(), "flushbar-"));
+const root = await mkdtemp(join(tmpdir(), "flowbar-"));
 const dir = join(root, "extension");
 await cp(".output/chrome-mv3", dir, { recursive: true });
 const manifest = JSON.parse(await readFile(join(dir, "manifest.json")));
@@ -113,6 +113,24 @@ try {
   await fresh.goto("chrome://newtab/");
   const field = fresh.getByRole("combobox");
   await field.waitFor();
+  await field.focus();
+  await trigger("compose");
+  assert.equal(ctx.pages().length, 1);
+  await fresh.evaluate(() => {
+    document.hasFocus = () => false;
+  });
+  const focusedTab = ctx.waitForEvent("page");
+  await trigger("compose");
+  const standalone = await focusedTab;
+  await standalone.getByRole("combobox").waitFor();
+  await standalone.keyboard.type("test");
+  assert.equal(await standalone.getByRole("combobox").inputValue(), "test");
+  await standalone.close();
+  await fresh.bringToFront();
+  await fresh.evaluate(() => {
+    Reflect.deleteProperty(document, "hasFocus");
+  });
+  console.log("PASS compose reuses focused New Tab and handles omnibox focus");
   assert.equal(await fresh.getByRole("option").count(), 0);
   const hints = fresh.locator(".shortcuts");
   await hints.getByText("Open command palette").waitFor();
@@ -167,7 +185,7 @@ try {
     () => (document.documentElement.style.background = "#f0e8dc"),
   );
   const initial = await corner();
-  const frame = await open(c);
+  const frame = await open(c, "compose");
   assert.ok(
     initial.equals(await corner()),
     "Search changed page pixels outside the panel",
@@ -480,6 +498,19 @@ try {
   console.log("PASS second window excluded");
   const restricted = await ctx.newPage();
   await restricted.goto("chrome://version/");
+  const fallbackPage = ctx.waitForEvent("page");
+  await trigger("compose");
+  const fallback = await fallbackPage;
+  await fallback.getByRole("combobox").waitFor();
+  assert.ok(fallback.url().endsWith("/newtab.html"));
+  assert.equal(
+    await fallback.evaluate(() => document.activeElement.tagName),
+    "INPUT",
+  );
+  assert.equal(await popupCount(), 0);
+  await fallback.close();
+  await restricted.bringToFront();
+  console.log("PASS compose opens FlowBar on restricted pages without a popup");
   await trigger("palette");
   await waitFor(() =>
     worker.evaluate(async () =>
@@ -525,9 +556,9 @@ try {
     route.fulfill({ contentType: "text/html", body: "<title>Results</title>" }),
   );
   const count = ctx.pages().length;
-  await blankInput.fill("flushbar?");
+  await blankInput.fill("flowbar?");
   await blankInput.press("Enter");
-  await blank.waitForURL("https://www.google.com/search?q=flushbar%3F");
+  await blank.waitForURL("https://www.google.com/search?q=flowbar%3F");
   assert.equal(ctx.pages().length, count);
   console.log("PASS New Tab searches reuse the current tab");
   await trigger("palette");

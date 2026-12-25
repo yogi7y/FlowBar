@@ -1,4 +1,6 @@
-# FlushBar development
+# FlowBar development
+
+Always use FlowBar as the product name, even if a request spells it differently.
 
 Start from main and work on a separate branch. Push the branch and open a pull request. Only the repository owner merges.
 
