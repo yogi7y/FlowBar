@@ -146,6 +146,13 @@ try {
   await a.emulateMedia({ colorScheme: "dark" });
   await a.keyboard.down(modifier);
   const sw = await open(a, "cycle");
+  await a.waitForTimeout(1250);
+  assert.equal(
+    await active(),
+    "Alpha",
+    "a silent Control hold must never commit",
+  );
+  assert.match(await sw.locator("[aria-selected=true]").innerText(), /Charlie/);
   await trigger("cycle");
   await waitFor(async () =>
     /Bravo/.test(await sw.locator("[aria-selected=true]").innerText()),
@@ -186,7 +193,7 @@ try {
   console.log("PASS credential blocking and different localhost ports");
 
   // Releasing Option during a Control hold must not choose a tab, even
-  // after the no-event recovery deadline.
+  // when the user pauses before stepping again.
   await c.emulateMedia({ colorScheme: "dark" });
   await c.evaluate(() => {
     document.documentElement.style.cssText =
@@ -237,7 +244,11 @@ try {
   // Simulate the OS having delivered keyup before the worker starts.
   await c.keyboard.press(modifier);
   await trigger("cycle");
+  await trigger("finish");
   await returnToCharlie();
+  await trigger("finish");
+  assert.equal(await active(), "Charlie");
+  assert.equal(c.frames().length, 1);
   console.log("PASS releases from an embedded input and before injection");
 
   const stale = await open(c);
@@ -305,6 +316,35 @@ try {
     ),
   );
   console.log("PASS toolbar fallback on chrome://version");
+  await restricted.close();
+  await waitFor(() =>
+    worker.evaluate(
+      async () =>
+        !(await chrome.runtime.getContexts({ contextTypes: ["POPUP"] })).length,
+    ),
+  );
+  const blank = await ctx.newPage();
+  await blank.goto("chrome://newtab/");
+  const previous = await worker.evaluate(
+    async () =>
+      (await chrome.tabs.query({ active: false, currentWindow: true })).sort(
+        (a, b) => b.lastAccessed - a.lastAccessed,
+      )[0].id,
+  );
+  await trigger("cycle");
+  await blank.waitForTimeout(900);
+  assert.equal(
+    await worker.evaluate(
+      async () =>
+        (await chrome.tabs.query({ active: true, currentWindow: true }))[0].url,
+    ),
+    "chrome://newtab/",
+  );
+  await trigger("finish");
+  await waitFor(() =>
+    worker.evaluate(async (id) => (await chrome.tabs.get(id)).active, previous),
+  );
+  console.log("PASS restricted page holds selection until release");
 } finally {
   await ctx?.close();
   server.close();

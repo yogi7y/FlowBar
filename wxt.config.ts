@@ -22,6 +22,10 @@ export default defineConfig({
         suggested_key: { default: "Alt+Q", mac: "MacCtrl+Q" },
         description: "Cycle recent tabs",
       },
+      finish: {
+        suggested_key: { mac: "MacCtrl+Shift+9" },
+        description: "Confirm tab switch on Control release (Karabiner)",
+      },
       reverse: {
         suggested_key: { default: "Alt+Shift+Q", mac: "MacCtrl+Shift+Q" },
         description: "Cycle backwards",

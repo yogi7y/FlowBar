@@ -10,6 +10,7 @@ function mount(command: string, tabId: number, modifier: string) {
     state.kin(command);
     return;
   }
+  if (command === "finish") return;
   const switching = command !== "palette";
   const origin = document.activeElement;
   const host = document.createElement("div");
@@ -35,7 +36,7 @@ function mount(command: string, tabId: number, modifier: string) {
     delete state.kin;
     clearTimeout(timeout);
     window.removeEventListener("keyup", release, true);
-    window.removeEventListener("keydown", release, true);
+
     chrome.runtime.onConnect.removeListener(connect);
     host.remove();
     channel?.disconnect();
@@ -49,7 +50,6 @@ function mount(command: string, tabId: number, modifier: string) {
   function release(e: KeyboardEvent) {
     if (!switching || !e.isTrusted) return;
     if (e.type === "keyup" && e.key === modifier) send("release");
-    else if (e.getModifierState(modifier)) send("held");
   }
   function connect(port: chrome.runtime.Port) {
     if (port.name !== nonce || port.sender?.id !== chrome.runtime.id) return;
@@ -65,12 +65,16 @@ function mount(command: string, tabId: number, modifier: string) {
   }
   const timeout = setTimeout(close, 5000);
   state.kin = (next) => {
+    if (next === "finish") {
+      if (switching) send("release");
+      return;
+    }
     if (next === "palette" || !switching) close();
     else send(next);
   };
   chrome.runtime.onConnect.addListener(connect);
   window.addEventListener("keyup", release, true);
-  window.addEventListener("keydown", release, true);
+
   root.append(frame);
   document.documentElement.append(host);
   if (!switching) frame.focus();
@@ -84,32 +88,79 @@ function mount(command: string, tabId: number, modifier: string) {
   }
 }
 export default defineBackground(() => {
-  chrome.commands.onCommand.addListener(async (command, source) => {
-    if (!["palette", "cycle", "reverse"].includes(command)) return;
-    const tab = source?.id
-      ? source
-      : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
-    if (!tab?.id) return;
+  const modifier = navigator.platform.startsWith("Mac") ? "Control" : "Alt";
+  // Chrome-owned pages cannot host the overlay. Route the same command
+  // sequence to the toolbar popup, including steps sent while it loads.
+  type Session = {
+    first: string;
+    pending: string[];
+    port?: chrome.runtime.Port;
+  };
+  const popups = new Map<number, Session>();
+  chrome.runtime.onConnect.addListener((port) => {
+    if (port.sender?.url !== chrome.runtime.getURL("popup.html")) return;
+    const windowId = Number(port.name);
+    const popup = popups.get(windowId);
+    if (!popup) {
+      port.postMessage({ command: "palette", modifier });
+      return;
+    }
+    popup.port = port;
+    port.onDisconnect.addListener(() => {
+      if (popups.get(windowId) === popup) popups.delete(windowId);
+    });
+    port.postMessage({ command: popup.first, modifier });
+    popup.pending.forEach((step) => port.postMessage(step));
+  });
+
+  async function handle(command: string, tab: chrome.tabs.Tab) {
+    if (!tab.id) return;
+    const popup = popups.get(tab.windowId);
+    if (popup) {
+      const action = command === "finish" ? "release" : command;
+      if (popup.port) popup.port.postMessage(action);
+      else popup.pending.push(action);
+      return;
+    }
     try {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: mount,
-        args: [
-          command,
-          tab.id,
-          navigator.platform.startsWith("Mac") ? "Control" : "Alt",
-        ],
+        args: [command, tab.id, modifier],
       });
     } catch {
-      if (command === "palette") {
+      if (command === "finish") return;
+      if (command === "palette")
+        return chrome.action.openPopup({ windowId: tab.windowId });
+      const session: Session = { first: command, pending: [] };
+      popups.set(tab.windowId, session);
+      try {
         await chrome.action.openPopup({ windowId: tab.windowId });
-      } else {
-        const recent = (await chrome.tabs.query({ windowId: tab.windowId }))
-          .filter((t) => !t.active)
-          .sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0));
-        const target = command === "cycle" ? recent[0] : recent.at(-1);
-        if (target?.id) await chrome.tabs.update(target.id, { active: true });
+      } catch (error) {
+        popups.delete(tab.windowId);
+        throw error;
       }
+      setTimeout(() => {
+        if (!session.port && popups.get(tab.windowId) === session)
+          popups.delete(tab.windowId);
+      }, 5000);
     }
+  }
+
+  // A tap can send finish before executeScript has registered the session.
+  let ordered = Promise.resolve();
+  chrome.commands.onCommand.addListener((command, source) => {
+    if (!["palette", "cycle", "reverse", "finish"].includes(command)) return;
+    ordered = ordered
+      .then(async () => {
+        const tab = source?.id
+          ? source
+          : (
+              await chrome.tabs.query({ active: true, lastFocusedWindow: true })
+            )[0];
+        if (tab) await handle(command, tab);
+      })
+      .catch((error) => console.warn("Kin command failed", error));
+    return ordered;
   });
 });

@@ -19,29 +19,38 @@ function toItem(t: chrome.tabs.Tab): Item {
     icon: t.favIconUrl ? icon.href : undefined,
   };
 }
-export function start(surface: "popup" | "overlay") {
-  if (surface !== "overlay") {
-    if (window === top) void render(undefined, surface);
+export async function start(surface: "popup" | "overlay") {
+  if (surface === "popup") {
+    if (window !== top) return;
+    const current = await chrome.windows.getCurrent();
+    const port = chrome.runtime.connect({ name: String(current.id) });
+    function init(message: { command: string; modifier: string }) {
+      port.onMessage.removeListener(init);
+      listen(port, message.command, message.modifier);
+    }
+    port.onMessage.addListener(init);
     return;
   }
   if (window === top || parent !== top) return;
   const [id, nonce, command, modifier] = location.hash.slice(1).split("/");
   if (!nonce || !Number.isInteger(Number(id))) return;
   const port = chrome.tabs.connect(Number(id), { frameId: 0, name: nonce });
+  listen(port, command, modifier, Number(id));
+}
+
+function listen(
+  port: chrome.runtime.Port,
+  command: string,
+  modifier: string,
+  id?: number,
+) {
   const queue: string[] = [];
   let mounted = false;
   const switching = command === "cycle" || command === "reverse";
-  let fallback: number | undefined;
-  let confirmed = false;
-  function confirmHold() {
-    confirmed = true;
-    clearTimeout(fallback);
-  }
   function dispatch(action: string) {
-    confirmHold();
-    if (action === "held") return;
     if (action === "release")
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    else if (action === "palette") window.close();
     else
       window.dispatchEvent(
         new CustomEvent("kin-step", { detail: action === "reverse" ? -1 : 1 }),
@@ -51,29 +60,25 @@ export function start(surface: "popup" | "overlay") {
     if (!mounted) queue.push(action);
     else dispatch(action);
   }
-  if (switching) {
-    const observe = (event: KeyboardEvent) => {
-      if (!event.isTrusted) return;
-      if (event.type === "keyup" && event.key === modifier) receive("release");
-      else if (event.getModifierState(modifier)) confirmHold();
-    };
-    window.addEventListener("keydown", observe, true);
-    window.addEventListener("keyup", observe, true);
-    port.onDisconnect.addListener(confirmHold);
+  if (switching)
+    window.addEventListener(
+      "keyup",
+      (event) => {
+        if (event.isTrusted && event.key === modifier) receive("release");
+      },
+      true,
+    );
+  async function ready() {
+    if (!(await render(id === undefined ? undefined : port, command, id)))
+      return;
+    mounted = true;
+    if (command === "reverse") dispatch("reverse");
+    queue.forEach(dispatch);
   }
-  port.onMessage.addListener(async (action) => {
-    if (action === "ready") {
-      if (!(await render(port, command, Number(id)))) return;
-      mounted = true;
-      if (command === "reverse")
-        window.dispatchEvent(new CustomEvent("kin-step", { detail: -1 }));
-      queue.forEach(dispatch);
-      // Chrome delivers commands on keydown only. If the release predates
-      // injection, no further event arrives. Only expire an unconfirmed tap.
-      if (switching && !confirmed)
-        fallback = window.setTimeout(() => dispatch("release"), 400);
-    } else receive(action);
-  });
+  port.onMessage.addListener((action) =>
+    action === "ready" ? ready() : receive(action),
+  );
+  if (id === undefined) void ready();
 }
 async function render(
   port?: chrome.runtime.Port,
@@ -177,7 +182,7 @@ async function render(
     flushSync(() =>
       root.render(
         <Palette
-          popup={command === "popup"}
+          popup={!port}
           switching={switching}
           tabs={tabs}
           onPick={pick}
