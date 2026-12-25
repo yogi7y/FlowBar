@@ -246,6 +246,20 @@ test("strong tabs then unique bookmarks then Google", () => {
     results(tabs, "issues", [], [saved, saved]).map((row) => row.kind),
   ).toEqual(["tab", "tab", "bookmark", "search"]);
 });
+test.each(["bookmark", " Bookmarks "])(
+  "lists every saved page for %s",
+  (query) => {
+    const pages = Array.from({ length: 15 }, (_, i) => ({
+      ...saved,
+      url: saved.url + i,
+    }));
+    const rows = results([], query, [], pages);
+    expect(
+      rows.filter((row) => row.kind === "bookmark").map((row) => row.value),
+    ).toEqual(pages.map((page) => page.url));
+    expect(rows.at(-1)?.kind).toBe("search");
+  },
+);
 test("bookmark alias activates the existing tab", () => {
   expect(
     results(tabs, "manual", [], [{ ...saved, url: tabs[1].url }]).map(

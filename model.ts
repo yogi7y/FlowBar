@@ -123,8 +123,9 @@ export function results(
   }
   // A bookmark can have a custom name unrelated to the live tab title.
   const saved = new Map<string, { page: SavedPage; score: number }>();
+  const showAllBookmarks = /^bookmarks?$/i.test(text);
   for (const page of bookmarks) {
-    const points = score(page);
+    const points = showAllBookmarks ? Math.max(10, score(page)) : score(page);
     if (points >= 0 && points > (saved.get(page.url)?.score ?? -Infinity))
       saved.set(page.url, { page, score: points });
   }
@@ -138,7 +139,7 @@ export function results(
   for (const tab of tabs) saved.delete(tab.url);
   const matches = [...saved.values()]
     .sort((a, b) => b.score - a.score)
-    .slice(0, 10)
+    .slice(0, showAllBookmarks ? saved.size : 10)
     .map(({ page, score }) => ({
       score,
       row: {

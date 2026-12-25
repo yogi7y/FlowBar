@@ -64,7 +64,9 @@ function ShortcutHints() {
 function Icon({ row }: { row: Row }) {
   const [failed, setFailed] = useState<string>();
   if (row.kind === "bookmark")
-    return <Bookmark aria-label="Bookmark" role="img" />;
+    return (
+      <Bookmark className="bookmark-icon" fill="currentColor" aria-hidden />
+    );
   if (row.kind === "search") return <Search aria-hidden />;
   if (!row.icon || failed === row.icon) return <Globe aria-hidden />;
   return (
@@ -94,10 +96,32 @@ export function Palette({
   const [remote, setRemote] = useState<Row[]>([]);
   const [composing, setComposing] = useState(false);
   const bookmarks = useBookmarks(incognito);
-  const rows = useMemo(
-    () => results(tabs, query, remote, bookmarks),
-    [tabs, query, remote, bookmarks],
-  );
+  const { rows, groups } = useMemo(() => {
+    // Preserve the top match and use the displayed order for keyboard navigation.
+    const sections = new Map<string, Row[]>();
+    for (const row of results(tabs, query, remote, bookmarks)) {
+      const label =
+        row.kind === "tab"
+          ? query.trim()
+            ? "Open tabs"
+            : "Recent tabs"
+          : row.kind === "bookmark"
+            ? "Bookmarks"
+            : row.kind === "url"
+              ? "Results"
+              : "Suggestions";
+      const section = sections.get(label);
+      if (section) section.push(row);
+      else sections.set(label, [row]);
+    }
+    const rows: Row[] = [];
+    const groups = Array.from(sections, ([label, items]) => {
+      const start = rows.length;
+      rows.push(...items);
+      return { label, items, start };
+    });
+    return { rows, groups };
+  }, [tabs, query, remote, bookmarks]);
   const initial = newTab
     ? tabs.length
       ? 0
@@ -325,32 +349,50 @@ export function Palette({
             data-searching={!!query.trim()}
             aria-label={query.trim() ? "Results" : "Recent tabs"}
           >
-            {rows.map((row, i) => (
-              <button
-                type="button"
-                key={row.id}
-                id={"flowbar-row-" + i}
-                role="option"
-                aria-selected={index === i}
-                tabIndex={-1}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => onPick(row)}
-              >
-                <Icon row={row} />
-                <span>{row.title}</span>
-                {row.current && <small className="current">Current</small>}
-                <small>
-                  {newTab && row.kind !== "tab" && row.domain === "New tab"
-                    ? "This tab"
-                    : row.domain}
-                </small>
-                {i === index &&
-                  (row.kind === "tab" ? (
-                    <ArrowUpRight aria-hidden />
-                  ) : (
-                    <CornerDownLeft aria-hidden />
-                  ))}
-              </button>
+            {groups.map(({ label, items, start }) => (
+              <div role="group" aria-label={label} key={label}>
+                <div className="section-label" aria-hidden>
+                  {label}
+                </div>
+                {items.map((row, offset) => {
+                  const i = start + offset;
+                  return (
+                    <button
+                      type="button"
+                      key={row.id}
+                      id={"flowbar-row-" + i}
+                      role="option"
+                      aria-selected={index === i}
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => onPick(row)}
+                    >
+                      <Icon row={row} />
+                      <span>{row.title}</span>
+                      {row.current && (
+                        <small className="current">Current</small>
+                      )}
+                      <small
+                        title={row.kind === "bookmark" ? row.domain : undefined}
+                      >
+                        {row.kind === "bookmark"
+                          ? "Bookmark"
+                          : newTab &&
+                              row.kind !== "tab" &&
+                              row.domain === "New tab"
+                            ? "This tab"
+                            : row.domain}
+                      </small>
+                      {i === index &&
+                        (row.kind === "tab" ? (
+                          <ArrowUpRight aria-hidden />
+                        ) : (
+                          <CornerDownLeft aria-hidden />
+                        ))}
+                    </button>
+                  );
+                })}
+              </div>
             ))}
           </div>
           {!rows.length && (!newTab || query.trim()) && (

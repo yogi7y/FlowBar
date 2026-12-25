@@ -135,6 +135,45 @@ try {
   assert.equal(localPage.url(), fileURL);
   assert.deepEqual(await worker.evaluate(() => self.requests), []);
   await localPage.close();
+  const localBookmark = await worker.evaluate(
+    (url) => chrome.bookmarks.create({ title: "Home lab", url }),
+    fileURL,
+  );
+  await fresh.bringToFront();
+  const savedFile = await open(fresh);
+  await savedFile.getByRole("combobox").fill("bookmark");
+  await savedFile
+    .getByRole("group", { name: "Bookmarks" })
+    .getByRole("option", { name: /Home lab Bookmark/ })
+    .waitFor();
+  await savedFile.getByRole("group", { name: "Suggestions" }).waitFor();
+  await savedFile.getByRole("combobox").fill("home lab");
+  await savedFile
+    .getByRole("option")
+    .first()
+    .getByText("Bookmark", { exact: true })
+    .waitFor();
+  assert.equal(
+    await savedFile.getByText("Local file", { exact: true }).count(),
+    0,
+  );
+  for (const colorScheme of ["light", "dark"]) {
+    await fresh.emulateMedia({ colorScheme });
+    const mark = savedFile.locator(".bookmark-icon");
+    await waitFor(async () =>
+      mark.evaluate((icon) => {
+        const css = getComputedStyle(icon);
+        return (
+          css.fill === css.color &&
+          css.color !==
+            getComputedStyle(icon.parentElement.querySelector("small")).color
+        );
+      }),
+    );
+  }
+  await fresh.keyboard.press("Escape");
+  await worker.evaluate((id) => chrome.bookmarks.remove(id), localBookmark.id);
+  console.log("PASS local bookmark shows Bookmark on the right");
   await fresh.goto("chrome://newtab/");
   await field.waitFor();
   console.log("PASS local file opened from New Tab and overlay without Google");
@@ -637,11 +676,11 @@ try {
   }, savedURL);
   const countBefore = ctx.pages().length;
   const palette = await open(large);
-  assert.equal(await palette.getByRole("img", { name: "Bookmark" }).count(), 0);
+  assert.equal(await palette.getByText("Bookmark", { exact: true }).count(), 0);
   await palette.getByRole("combobox").fill("zebra");
   const savedRow = palette.getByRole("option", { name: /Zebra handbook/ });
   await savedRow.waitFor();
-  await savedRow.getByRole("img", { name: "Bookmark" }).waitFor();
+  assert.equal(await savedRow.locator("small").innerText(), "Bookmark");
   const bookmarkCreated = ctx.waitForEvent("page");
   await large.keyboard.press("Enter");
   const savedTab = await bookmarkCreated;
@@ -653,7 +692,7 @@ try {
   await alias.getByRole("combobox").fill("zebra");
   const live = alias.getByRole("option", { name: /SavedGuide/ });
   await live.waitFor();
-  assert.equal(await alias.getByRole("img", { name: "Bookmark" }).count(), 0);
+  assert.equal(await alias.getByText("Bookmark", { exact: true }).count(), 0);
   await live.click();
   await waitFor(async () => (await active()) === "SavedGuide");
   assert.equal(ctx.pages().length, countBefore + 1);

@@ -23,7 +23,7 @@ section {
   max-height: 100dvh;
 }
 :is(.overlay, .newtab) [role="listbox"] {
-  max-height: calc(9 * 48px + 20px);
+  max-height: calc(9 * 48px + 20px + 26px);
 }
 .popup {
   width: 560px;
@@ -88,6 +88,14 @@ kbd {
   padding: 10px;
   outline: none;
 }
+.section-label {
+  font: var(--label-sm);
+  color: var(--mute);
+  padding: 0 14px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+}
 [role="listbox"]:empty {
   display: none;
 }
@@ -123,6 +131,9 @@ kbd {
   height: 18px;
   flex: none;
   color: var(--mute);
+}
+[role="option"] .bookmark-icon {
+  color: var(--brand);
 }
 [role="option"] svg:last-child {
   width: 16px;
@@ -177,8 +188,11 @@ p {
     0 0 0 1px var(--edge);
 }
 :is(.overlay, .newtab) [data-searching="true"] {
-  /* Exact search and up to ten suggestions. */
-  max-height: calc(11 * 48px + 20px);
+  /* Room for eleven rows and two section titles. */
+  max-height: calc(11 * 44px + 20px + 2 * 26px);
+}
+[data-searching="true"] [role="option"] {
+  min-height: 44px;
 }
 .newtab section,
 [role="option"],
