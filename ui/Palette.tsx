@@ -53,7 +53,7 @@ export function Palette({ tabs, reverse, popup, onPick, onCancel }: Props) {
       } catch {
         // Offline, cancelled and unavailable providers leave local results intact.
       }
-    }, 200);
+    }, 100);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
