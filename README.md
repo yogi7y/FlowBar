@@ -6,11 +6,11 @@ FlushBar searches open tabs and switches between recent tabs in the current Chro
 
 1. Extract the release zip, or build from source below.
 2. Open `chrome://extensions`, enable Developer mode, choose **Load unpacked** and select the folder containing manifest.json.
-3. Open a few tabs and press **Command+Shift+K** on a regular web page. The toolbar button also opens FlushBar.
+3. Open a few tabs and press **Command+K** on a regular web page. The toolbar button also opens FlushBar.
 
 | macOS keys                          | Result                                                              |
 | ----------------------------------- | ------------------------------------------------------------------- |
-| Command+Shift+K                     | Open or dismiss search                                              |
+| Command+K                           | Open or dismiss search                                              |
 | Arrow keys or Control+N / Control+P | Move the selection                                                  |
 | Enter                               | Activate the selected tab, open a URL or search Google in a new tab |
 | Command+Enter                       | Search Google for the exact input even if a tab matches             |
@@ -25,7 +25,7 @@ The optional Karabiner rule maps left Control+Tab to Control+Q, preserves Shift 
 
 Control+Tab shows **Current** first and highlights the previous tab. Release the keys and type to filter tabs by title or domain. Tap Tab to move the highlight or hold it with or without Control to keep moving. Shift reverses direction. Releasing Tab pauses without selecting. The Karabiner rule sends F18 after 350 ms of holding Control+Tab. FlushBar repeats every 130 ms. Enter or a click selects a result. Escape or clicking outside cancels. Control+backtick toggles the last two tabs directly.
 
-Command+Shift+K and Control+Tab open the same palette. Open tabs and the exact search or URL action appear immediately. Up to five Google predictions follow. If suggestions fail, the local actions still work. Command+T and Chrome's New Tab page remain native. On New Tab and Google results where Chrome blocks the overlay, only the direct toggle is available through these shortcuts. Other restricted pages use the toolbar popup.
+Command+K and Control+Tab open the same palette. Open tabs and the exact search or URL action appear immediately. Up to five Google predictions follow. If suggestions fail, the local actions still work. Command+T and Chrome's New Tab page remain native. On New Tab and Google results where Chrome blocks the overlay, only the direct toggle is available through these shortcuts. Other restricted pages use the toolbar popup.
 
 ## Development
 

@@ -16,7 +16,7 @@ export default defineConfig({
     action: { default_title: "Open FlushBar" },
     commands: {
       palette: {
-        suggested_key: { default: "Ctrl+Shift+K", mac: "Command+Shift+K" },
+        suggested_key: { default: "Ctrl+Shift+K", mac: "Command+K" },
         description: "Search tabs or open a new tab",
       },
       cycle: {
