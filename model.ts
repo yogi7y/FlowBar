@@ -14,7 +14,7 @@ export type Row = {
   domain: string;
   icon?: string;
   current?: boolean;
-  kind: "tab" | "url" | "search";
+  kind: "tab" | "bookmark" | "url" | "search";
   value?: string;
 };
 export function address(text: string) {
@@ -57,51 +57,104 @@ export function hasCredentials(input: string) {
   if (/^(?:[a-z][\w+.-]*:\/+|\/\/)[^/?#]*@/i.test(text)) return true;
   return /^[^\s/?#@:]+:[^/?#]*@/.test(text);
 }
+export type SavedPage = { title: string; url: string; domain: string };
+
+export function savedPages(
+  nodes: chrome.bookmarks.BookmarkTreeNode[],
+): SavedPage[] {
+  const pages: SavedPage[] = [];
+  function visit(node: chrome.bookmarks.BookmarkTreeNode) {
+    node.children?.forEach(visit);
+    if (!node.url || !/^https?:\/\//i.test(node.url)) return;
+    const url = address(node.url);
+    if (!url) return;
+    const domain = url.hostname.replace(/^www\./, "");
+    pages.push({ title: node.title.trim() || domain, url: url.href, domain });
+  }
+  nodes.forEach(visit);
+  return pages;
+}
+
 export function results(
   tabs: Item[],
   query: string,
   suggestions: Row[] = [],
+  bookmarks: SavedPage[] = [],
 ): Row[] {
   const text = query.trim();
   if (hasCredentials(text)) return [];
   const url = address(text);
   const needle = (url?.hostname || text).toLowerCase();
   const precise = url && (url.pathname !== "/" || url.search || url.hash);
+  if (!text) return tabs.map((tab) => ({ ...tab, kind: "tab" }));
+
+  function score(page: SavedPage) {
+    if (url && page.url === url.href) return 20000;
+    if (url && !page.url.startsWith(url.origin + "/")) return -Infinity;
+    // Keep explicit navigation ahead of partial path matches.
+    if (url && precise) return page.url.startsWith(url.href) ? 1 : -Infinity;
+    const path = page.url.replace(/^https?:\/\/(www\.)?/i, "");
+    return Math.max(
+      commandScore(page.title, needle),
+      commandScore(page.domain, needle),
+      commandScore(path, needle),
+    );
+  }
+  // A bookmark can have a custom name unrelated to the live tab title.
+  const saved = new Map<string, { page: SavedPage; score: number }>();
+  for (const page of bookmarks) {
+    const points = score(page);
+    if (points >= 0 && points > (saved.get(page.url)?.score ?? -Infinity))
+      saved.set(page.url, { page, score: points });
+  }
   const rank = tabs
-    .map((tab) => ({
-      tab,
-      score:
-        url && tab.url === url.href
-          ? 20000
-          : url && (precise || !tab.url.startsWith(url.origin + "/"))
-            ? -Infinity
-            : Math.max(
-                commandScore(tab.title, needle),
-                commandScore(tab.domain, needle),
-              ),
-    }))
+    .map((tab) => {
+      const alias = saved.get(tab.url);
+      return { tab, score: Math.max(score(tab), alias?.score ?? -Infinity) };
+    })
     .filter((r) => r.score >= 0)
     .sort((a, b) => b.score - a.score);
+  for (const tab of tabs) saved.delete(tab.url);
+  const matches = [...saved.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 10)
+    .map(({ page, score }) => ({
+      score,
+      row: {
+        id: "bookmark:" + page.url,
+        kind: "bookmark" as const,
+        title: page.title,
+        domain: page.domain,
+        value: page.url,
+      },
+    }));
   const rows: Row[] = rank.map(({ tab }) => ({ ...tab, kind: "tab" }));
-  if (text) {
-    const action: Row = url
-      ? {
-          id: "url",
-          kind: "url",
-          title: "Open " + text,
-          domain: "New tab",
-          value: url.href,
-        }
-      : {
-          id: "search",
-          kind: "search",
-          title: "Search Google for “" + text + "”",
-          domain: "New tab",
-          value: text,
-        };
+  const action: Row = url
+    ? {
+        id: "url",
+        kind: "url",
+        title: "Open " + text,
+        domain: "New tab",
+        value: url.href,
+      }
+    : {
+        id: "search",
+        kind: "search",
+        title: "Search Google for “" + text + "”",
+        domain: "New tab",
+        value: text,
+      };
 
-    const i = rank.findIndex((r) => r.score < (precise ? 20000 : 10));
-    rows.splice(i === -1 ? rows.length : i, 0, action, ...suggestions);
-  }
-  return rows;
+  const strongTabs = rank.filter((r) => r.score >= 10).length;
+  const strongBookmarks = matches.filter((r) => r.score >= 10).length;
+  const bookmarksByRank = matches.map((m) => m.row);
+  const exactBookmark = url && bookmarksByRank[0]?.value === url.href;
+  return [
+    ...rows.slice(0, strongTabs),
+    ...bookmarksByRank.slice(0, strongBookmarks),
+    ...(exactBookmark ? [] : [action]),
+    ...suggestions,
+    ...rows.slice(strongTabs),
+    ...bookmarksByRank.slice(strongBookmarks),
+  ];
 }

@@ -9,10 +9,10 @@ export default defineConfig({
   manifest: {
     name: "FlowBar — Tab Switcher & Command Palette",
     description:
-      "Find open tabs, switch between recent tabs and search the web in the current window.",
+      "Find open tabs and bookmarks, switch to your last tab or search Google from one command palette.",
     minimum_chrome_version: "127",
     host_permissions: ["https://suggestqueries.google.com/*"],
-    permissions: ["activeTab", "scripting", "tabs", "favicon"],
+    permissions: ["activeTab", "scripting", "tabs", "favicon", "bookmarks"],
     action: { default_title: "Open FlowBar" },
     commands: {
       palette: {

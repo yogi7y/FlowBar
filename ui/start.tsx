@@ -23,7 +23,7 @@ export function toItem(t: chrome.tabs.Tab): Item {
 }
 export function destination(row: Row) {
   if (!row.value) return;
-  if (row.kind === "url") return row.value;
+  if (row.kind === "url" || row.kind === "bookmark") return row.value;
   if (row.kind !== "search" || hasCredentials(row.value)) return;
   const url = new URL("https://www.google.com/search");
   url.searchParams.set("q", row.value);

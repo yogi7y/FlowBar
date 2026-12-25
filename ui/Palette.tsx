@@ -1,6 +1,13 @@
+import { useBookmarks } from "./useBookmarks";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LumaProvider, Shortcut } from "@luma/web";
-import { ArrowUpRight, CornerDownLeft, Globe, Search } from "lucide-react";
+import {
+  ArrowUpRight,
+  Bookmark,
+  CornerDownLeft,
+  Globe,
+  Search,
+} from "lucide-react";
 import { hasCredentials, results, type Item, type Row } from "../model";
 import { canSuggest } from "../suggestions";
 import "./style.css";
@@ -50,6 +57,8 @@ function ShortcutHints() {
 
 function Icon({ row }: { row: Row }) {
   const [failed, setFailed] = useState<string>();
+  if (row.kind === "bookmark")
+    return <Bookmark aria-label="Bookmark" role="img" />;
   if (row.kind === "search") return <Search aria-hidden />;
   if (!row.icon || failed === row.icon) return <Globe aria-hidden />;
   return (
@@ -78,9 +87,10 @@ export function Palette({
   const [query, setQuery] = useState("");
   const [remote, setRemote] = useState<Row[]>([]);
   const [composing, setComposing] = useState(false);
+  const bookmarks = useBookmarks(incognito);
   const rows = useMemo(
-    () => results(tabs, query, remote),
-    [tabs, query, remote],
+    () => results(tabs, query, remote, bookmarks),
+    [tabs, query, remote, bookmarks],
   );
   const initial = newTab
     ? tabs.length
@@ -89,7 +99,7 @@ export function Palette({
     : reverse
       ? tabs.length - 1
       : Math.min(1, tabs.length - 1);
-  const placeholder = "Search tabs, Google or enter a URL";
+  const placeholder = "Search tabs, bookmarks or Google";
   useLayoutEffect(() => {
     const text = query.trim();
     if (composing || incognito || !canSuggest(text)) return;

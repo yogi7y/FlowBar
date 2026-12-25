@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { address, results } from "../model";
+import { address, results, savedPages } from "../model";
 const tabs = [1, 2].map((id) => ({
   id,
   title: "Issues",
@@ -232,4 +232,61 @@ test("backs off on repeated failures without caching errors", async () => {
   expect(fetch).toHaveBeenCalledTimes(2);
   vi.advanceTimersByTime(1);
   expect(await ask("new")).toHaveLength(1);
+});
+
+const saved = {
+  title: "Issues manual",
+  domain: "docs.org",
+  url: "https://docs.org/routing",
+};
+test("empty palettes only show tabs", () =>
+  expect(results(tabs, "", [], [saved])).toEqual(results(tabs, "")));
+test("strong tabs then unique bookmarks then Google", () => {
+  expect(
+    results(tabs, "issues", [], [saved, saved]).map((row) => row.kind),
+  ).toEqual(["tab", "tab", "bookmark", "search"]);
+});
+test("bookmark alias activates the existing tab", () => {
+  expect(
+    results(tabs, "manual", [], [{ ...saved, url: tabs[1].url }]).map(
+      (row) => row.id,
+    ),
+  ).toEqual([2, "search"]);
+});
+test("bookmark URL paths and fuzzy titles", () => {
+  for (const query of ["routing", "isss", "docs.org/routing"])
+    expect(results([], query, [], [saved])[0].kind).toBe("bookmark");
+  expect(results([], "docs.org/routing", [], [saved])).toHaveLength(1);
+});
+test("skip folders, scripts and credentialed bookmarks", () => {
+  const urls = [
+    "javascript:alert(1)",
+    "data:text/html,abc",
+    "https://user:pass@docs.org",
+    "file:///tmp",
+    "https://docs.org",
+  ];
+  expect(
+    savedPages([
+      {
+        id: "root",
+        syncing: false,
+        title: "",
+        children: urls.map((url, i) => ({
+          syncing: false,
+          id: String(i),
+          title: "",
+          url,
+        })),
+      },
+    ]),
+  ).toEqual([
+    { title: "docs.org", url: "https://docs.org/", domain: "docs.org" },
+  ]);
+});
+test("partial addresses suggest bookmarks without overriding the typed URL", () => {
+  expect(results([], "docs.org/rou", [], [saved]).map((r) => r.kind)).toEqual([
+    "url",
+    "bookmark",
+  ]);
 });

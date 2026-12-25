@@ -600,6 +600,58 @@ try {
   console.log(
     "PASS upper centered palette, nine rows, stable filtering and compact windows",
   );
+  await large.keyboard.press("Escape");
+  const savedURL = base + "/SavedGuide";
+  const bookmark = await worker.evaluate(async (url) => {
+    const folder = await chrome.bookmarks.create({ title: "Reading" });
+    return chrome.bookmarks.create({
+      parentId: folder.id,
+      title: "Zebra handbook",
+      url,
+    });
+  }, savedURL);
+  const countBefore = ctx.pages().length;
+  const palette = await open(large);
+  assert.equal(await palette.getByRole("img", { name: "Bookmark" }).count(), 0);
+  await palette.getByRole("combobox").fill("zebra");
+  const savedRow = palette.getByRole("option", { name: /Zebra handbook/ });
+  await savedRow.waitFor();
+  await savedRow.getByRole("img", { name: "Bookmark" }).waitFor();
+  const bookmarkCreated = ctx.waitForEvent("page");
+  await large.keyboard.press("Enter");
+  const savedTab = await bookmarkCreated;
+  await savedTab.waitForURL(savedURL);
+  assert.equal(ctx.pages().length, countBefore + 1);
+  console.log("PASS nested bookmark opens from the overlay with Enter");
+  await large.bringToFront();
+  const alias = await open(large);
+  await alias.getByRole("combobox").fill("zebra");
+  const live = alias.getByRole("option", { name: /SavedGuide/ });
+  await live.waitFor();
+  assert.equal(await alias.getByRole("img", { name: "Bookmark" }).count(), 0);
+  await live.click();
+  await waitFor(async () => (await active()) === "SavedGuide");
+  assert.equal(ctx.pages().length, countBefore + 1);
+  await savedTab.close();
+  console.log(
+    "PASS bookmark alias switches to its existing tab without duplicating it",
+  );
+  const start = await ctx.newPage();
+  await start.goto("chrome://newtab/");
+  const queryBox = start.getByRole("combobox");
+  await queryBox.fill("zebra");
+  const entry = start.getByRole("option", { name: /Zebra handbook/ });
+  await entry.waitFor();
+  await worker.evaluate(
+    (id) => chrome.bookmarks.update(id, { title: "Orchid manual" }),
+    bookmark.id,
+  );
+  await entry.waitFor({ state: "detached" });
+  await queryBox.fill("orchid");
+  await start.getByRole("option", { name: /Orchid manual/ }).click();
+  await start.waitForURL(savedURL);
+  assert.equal(ctx.pages().length, countBefore + 1);
+  console.log("PASS live bookmark edits and New Tab reuse");
 } finally {
   await ctx?.close();
   server.close();

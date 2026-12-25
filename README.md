@@ -1,6 +1,6 @@
 # FlowBar
 
-FlowBar searches open tabs and switches between recent tabs in the current Chrome window. It uses Manifest V3, WXT, React and [Luma](https://github.com/yogi7y/luma). Chrome 127 or later is required. macOS is the first tested platform.
+FlowBar finds open tabs and bookmarks from one command palette. It uses Manifest V3, WXT, React and [Luma](https://github.com/yogi7y/luma). Chrome 127 or later is required. macOS is the first tested platform.
 
 ## Try FlowBar
 
@@ -33,6 +33,10 @@ Control+Tab shows **Current** first and highlights the previous tab. Release the
 
 Command+K and Control+Tab open the same palette. Open tabs and the exact search or URL action appear immediately. A bare domain like `github.com` opens a website. Dotted terms like `node.js` and `3.14` remain searches. Below your exact search, you’ll see up to 10 suggestions from Google. FlowBar keeps matching predictions visible while typing and pauses requests when Google rate-limits them. If suggestions fail, the local actions still work. Without a shortcut remap, Command+T opens FlowBar's New Tab page with the palette already visible. Chrome focuses its address bar first. Press Tab until the palette has focus (twice when the AI Mode shortcut is present), or click the field. Escape clears the query. Searches and URLs reuse this tab. Choosing an existing tab activates it. On Google results where Chrome blocks the overlay, only the direct toggle is available through these shortcuts. Other restricted pages use the toolbar popup.
 
+## Bookmarks
+
+Start typing a title or part of a web address to find a bookmark. The bookmark icon marks saved pages. If the page is already open in this window, FlowBar switches to it. Otherwise, it opens the bookmark in a new tab or reuses the FlowBar New Tab page. Clear the field to see just your recent tabs.
+
 ## Development
 
 Use Node 24 or later and pnpm 10.33.0. From a checkout of this repository run
@@ -53,4 +57,4 @@ The Chromium suite runs a disposable copy of the build. It grants access to a lo
 
 ## Privacy
 
-FlowBar has no account, analytics or server. It reads tab titles and URLs locally and does not save them. The tabs permission supplies tab metadata, favicon supplies Chrome-managed icons, and activeTab and scripting let a user gesture mount the overlay. After 100 ms of inactivity, FlowBar sends eligible partial queries of 2–200 characters (including potential tab matches) directly to Google's unofficial autocomplete endpoint on `suggestqueries.google.com`. This is the only permanent host permission. Requests omit cookies and referrers. The extension worker keeps up to 100 recent queries and responses in memory for reuse for up to five minutes. Closing the worker clears them sooner. FlowBar skips predictions in incognito and filters URLs, email addresses, paths and common credential patterns. A partial phrase may be sent before you finish typing an address or secret. Filters cannot identify every sensitive phrase or single-word intranet name. Avoid typing secrets. Submitting a Google search opens google.com in a new tab, or in the current tab on the FlowBar New Tab page. Chrome's default search engine is unchanged. Opening a URL navigates to that website. FlowBar blocks URLs containing login credentials from becoming search actions. If a selected tab closes, FlowBar clears the selection so Enter cannot silently submit the query.
+FlowBar has no account, analytics or server. It reads tab titles and URLs locally and does not save them. FlowBar uses the bookmarks permission to read and search saved HTTP and HTTPS pages locally. It skips bookmarks in incognito windows. It never sends the bookmark list to Google. The tabs permission supplies tab metadata, favicon supplies Chrome-managed icons, and activeTab and scripting let a user gesture mount the overlay. After 100 ms of inactivity, FlowBar sends eligible partial queries of 2–200 characters (including potential tab and bookmark matches) directly to Google's unofficial autocomplete endpoint on `suggestqueries.google.com`. This is the only permanent host permission. Requests omit cookies and referrers. The extension worker keeps up to 100 recent queries and responses in memory for reuse for up to five minutes. Closing the worker clears them sooner. FlowBar skips predictions in incognito and filters URLs, email addresses, paths and common credential patterns. A partial phrase may be sent before you finish typing an address or secret. Filters cannot identify every sensitive phrase or single-word intranet name. Avoid typing secrets. Submitting a Google search opens google.com in a new tab, or in the current tab on the FlowBar New Tab page. Chrome's default search engine is unchanged. Opening a URL navigates to that website. FlowBar blocks URLs containing login credentials from becoming search actions. If a selected tab closes, FlowBar clears the selection so Enter cannot silently submit the query.
