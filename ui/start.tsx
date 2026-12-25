@@ -60,14 +60,39 @@ function listen(
     if (!mounted) queue.push(action);
     else dispatch(action);
   }
-  if (switching)
+  if (switching) {
+    // Karabiner holds F18 only after the initial Tab tap becomes a long press.
+    let timer: number | undefined;
+    let backward = false;
+    function stop() {
+      window.clearInterval(timer);
+      timer = undefined;
+    }
+    function advance() {
+      receive(backward ? "reverse" : "cycle");
+    }
+    window.addEventListener("keydown", (event) => {
+      if (!event.isTrusted || !event.ctrlKey) return;
+      if (event.key === "Shift") backward = true;
+      if (event.key !== "F18" || timer !== undefined) return;
+      event.preventDefault();
+      backward = event.shiftKey;
+      advance();
+      timer = window.setInterval(advance, 130);
+    });
+    window.addEventListener("blur", stop);
+    port.onDisconnect.addListener(stop);
     window.addEventListener(
       "keyup",
       (event) => {
-        if (event.isTrusted && event.key === modifier) receive("release");
+        if (!event.isTrusted) return;
+        if (event.key === "Shift") backward = false;
+        if (event.key === "F18" || event.key === modifier) stop();
+        if (event.key === modifier) receive("release");
       },
       true,
     );
+  }
   async function ready() {
     if (!(await render(id === undefined ? undefined : port, command, id)))
       return;

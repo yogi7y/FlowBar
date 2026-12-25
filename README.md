@@ -22,7 +22,7 @@ An empty search lists recent tabs, excluding the active tab. Enter does nothing 
 
 ### Control+Tab on macOS
 
-Chrome doesn't offer Tab as an extension command key. The optional Karabiner mapping sends Control+Q for each Control+Tab and preserves Shift for reverse. On release of left Control it sends Control+Shift+9 to Kin's confirmation command. This covers taps where Chrome finishes loading Kin after the key is already up. Without the mapping, if Chrome misses a release, Enter confirms and Escape cancels. Check for conflicts in `chrome://extensions/shortcuts`.
+Chrome doesn't offer Tab as an extension command key. The optional Karabiner mapping sends Control+Q for each Control+Tab and preserves Shift for reverse. After 350 ms of holding Tab, Karabiner holds F18 with Control. Kin then advances every 130 ms. Shift reverses direction and releasing Tab pauses the selection. On release of left Control it sends Control+Shift+9 to Kin's confirmation command. This covers taps where Chrome finishes loading Kin after the key is already up. Without the mapping, if Chrome misses a release, Enter confirms and Escape cancels. Check for conflicts in `chrome://extensions/shortcuts`.
 
 Kin leaves Command+T and the New Tab page alone. Search opens over the current page without dimming it. A new tab is created only when you submit a URL or web search. On restricted pages, including New Tab, Kin uses the toolbar popup for search and switching. Other platforms request Ctrl+Shift+K and Alt+Q / Alt+Shift+Q.
 

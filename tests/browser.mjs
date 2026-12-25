@@ -217,6 +217,48 @@ try {
   await waitFor(() => c.frames().length === 1);
   console.log("PASS unrelated modifier release and sustained hold");
 
+  const extra = await ctx.newPage();
+  await extra.goto(base + "/Delta");
+  await c.bringToFront();
+  const session = await ctx.newCDPSession(c);
+  const signal = (type, modifiers) =>
+    session.send("Input.dispatchKeyEvent", {
+      type,
+      key: "F18",
+      code: "F18",
+      windowsVirtualKeyCode: 129,
+      modifiers,
+    });
+  for (const direction of [1, -1]) {
+    await c.keyboard.down(modifier);
+    const menu = await open(c, direction === 1 ? "cycle" : "reverse");
+    const index = () =>
+      menu
+        .getByRole("option")
+        .evaluateAll((rows) =>
+          rows.findIndex((row) => row.getAttribute("aria-selected") === "true"),
+        );
+    const start = await index();
+    assert.equal(await menu.getByRole("option").count(), 3);
+    const flags = direction === 1 ? 2 : 10;
+    await signal("rawKeyDown", flags);
+    for (let i = 1; i <= 4; i++)
+      await waitFor(
+        async () => (await index()) === (start + direction * i + 6) % 3,
+      );
+    await signal("keyUp", flags);
+    const paused = await index();
+    await c.waitForTimeout(350);
+    assert.equal(await index(), paused);
+    assert.equal(await active(), "Charlie");
+    await c.keyboard.press("Escape");
+    await c.keyboard.up(modifier);
+    await waitFor(() => c.frames().length === 1);
+  }
+  await session.detach();
+  await extra.close();
+  console.log("PASS held Tab in both directions, wrap, pause and cancel");
+
   async function returnToCharlie() {
     await waitFor(async () => (await active()) === "Alpha");
     await waitFor(
