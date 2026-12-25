@@ -36,7 +36,10 @@ export default defineConfig({
       },
     },
     web_accessible_resources: [
-      { resources: ["palette.html"], matches: ["http://*/*", "https://*/*"] },
+      {
+        resources: ["palette.html"],
+        matches: ["http://*/*", "https://*/*", "file:///*"],
+      },
     ],
     icons: { 16: "16.png", 32: "32.png", 48: "48.png", 128: "128.png" },
   },

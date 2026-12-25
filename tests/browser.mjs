@@ -14,7 +14,7 @@ assert.deepEqual(manifest.host_permissions, [
 ]);
 // Headless automation cannot grant activeTab via the OS shortcut. Give only
 // this temporary copy access to the fixture and call the bound command handler.
-manifest.host_permissions.push("http://127.0.0.1/*");
+manifest.host_permissions.push("http://127.0.0.1/*", "file:///*");
 await writeFile(join(dir, "manifest.json"), JSON.stringify(manifest));
 const bg = join(dir, "background.js");
 await writeFile(
@@ -125,6 +125,13 @@ try {
   await fresh.getByText("Local file opened").waitFor();
   assert.equal(fresh.url(), fileURL);
   assert.equal(ctx.pages().length, 1);
+  const localOverlay = await open(fresh);
+  await localOverlay.getByRole("combobox").waitFor();
+  await fresh.keyboard.press("Escape");
+  await waitFor(() => localOverlay.isDetached());
+  assert.equal(fresh.url(), fileURL);
+  assert.equal(ctx.pages().length, 1);
+  console.log("PASS palette opens and dismisses over local HTML");
   await fresh.goto(base + "/FileTest");
   const fileFrame = await open(fresh);
   await fileFrame.getByRole("combobox").fill(localFile);
