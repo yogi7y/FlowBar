@@ -9,6 +9,7 @@ type Props = {
   tabs: Item[];
   reverse: boolean;
   popup: boolean;
+  newTab?: boolean;
   incognito: boolean;
   onPick: (row: Row) => void;
   onCancel: () => void;
@@ -32,6 +33,7 @@ export function Palette({
   tabs,
   reverse,
   popup,
+  newTab = false,
   incognito,
   onPick,
   onCancel,
@@ -47,7 +49,13 @@ export function Palette({
     () => results(tabs, query, remote),
     [tabs, query, remote],
   );
-  const initial = reverse ? tabs.length - 1 : Math.min(1, tabs.length - 1);
+  const initial = newTab
+    ? tabs.length
+      ? 0
+      : -1
+    : reverse
+      ? tabs.length - 1
+      : Math.min(1, tabs.length - 1);
   const placeholder = "Search tabs, Google or enter a URL";
   useLayoutEffect(() => {
     const text = query.trim();
@@ -205,12 +213,16 @@ export function Palette({
   return (
     <LumaProvider theme={dark ? "Rose Dark" : "Sage Light"}>
       <main
-        className={popup ? "popup" : "overlay"}
+        className={newTab ? "newtab" : popup ? "popup" : "overlay"}
         onClick={(e) => {
           if (e.target === e.currentTarget) onCancel();
         }}
       >
-        <section role="dialog" aria-modal="true" aria-label="FlushBar">
+        <section
+          role={newTab ? "search" : "dialog"}
+          aria-modal={newTab ? undefined : true}
+          aria-label="FlushBar"
+        >
           <div className="bar">
             <Search size={22} aria-hidden />
             <input
@@ -243,14 +255,18 @@ export function Palette({
                 select(e.target.value.trim() ? 0 : initial);
               }}
             />
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label="Dismiss"
-              onClick={onCancel}
-            >
-              <kbd>esc</kbd>
-            </button>
+            {newTab && !query ? (
+              <kbd className="focus-hint">Tab</kbd>
+            ) : (
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={newTab ? "Clear search" : "Dismiss"}
+                onClick={onCancel}
+              >
+                <kbd>esc</kbd>
+              </button>
+            )}
           </div>
           <div
             id="flushbar-list"
@@ -274,7 +290,11 @@ export function Palette({
                 <Icon row={row} />
                 <span>{row.title}</span>
                 {row.current && <small className="current">Current</small>}
-                <small>{row.domain}</small>
+                <small>
+                  {newTab && row.kind !== "tab" && row.domain === "New tab"
+                    ? "This tab"
+                    : row.domain}
+                </small>
                 {i === index &&
                   (row.kind === "tab" ? (
                     <ArrowUpRight aria-hidden />
@@ -284,7 +304,7 @@ export function Palette({
               </button>
             ))}
           </div>
-          {!rows.length && (
+          {!rows.length && (!newTab || query.trim()) && (
             <p role="status">
               {hasCredentials(query)
                 ? "Remove the username and password from the URL."

@@ -22,6 +22,7 @@ await writeFile(
   self.fetch = async (url) => {
     const q = new URL(url).searchParams.get("q");
     self.requests.push(q);
+    if(q === "fresh") return Response.json([q,["fresh news"]]);
     if(q === "zzz") return Response.json([q,[q,"zzz news","zzz NEWS","red","blue","green","last","extra"]]);
     if(q === "zzz n") {
       await new Promise(resolve => setTimeout(resolve,250));
@@ -107,9 +108,16 @@ try {
     }
     throw Error("Timed out: " + check);
   }
-  // Start with Chrome's own New Tab and no other tabs in this window.
+  assert.equal(manifest.chrome_url_overrides.newtab, "newtab.html");
   const fresh = ctx.pages()[0];
   await fresh.goto("chrome://newtab/");
+  const field = fresh.getByRole("combobox");
+  await field.waitFor();
+  assert.equal(await fresh.getByRole("option").count(), 0);
+  await field.fill("fresh");
+  await fresh.getByText("fresh news", { exact: true }).waitFor();
+  await field.press("Escape");
+  assert.equal(await field.inputValue(), "");
   const popupCount = () =>
     worker.evaluate(
       async () =>
@@ -120,7 +128,10 @@ try {
     assert.equal(await popupCount(), 0);
   }
   assert.equal(ctx.pages().length, 1);
-  assert.match(fresh.url(), /^chrome:\/\/new/);
+  await field.fill(base + "/Local");
+  await field.press("Enter");
+  await fresh.waitForURL(base + "/Local");
+  assert.equal(ctx.pages().length, 1);
   console.log("PASS single New Tab stays in place without a popup");
   const pages = [];
   for (const name of ["Alpha", "Bravo", "Charlie"]) {
@@ -482,6 +493,23 @@ try {
   );
   const blank = await ctx.newPage();
   await blank.goto("chrome://newtab/");
+  const blankInput = blank.getByRole("combobox");
+  await blankInput.waitFor();
+  const selected = blank.locator('[aria-selected="true"]');
+  const first = await selected.innerText();
+  await trigger("cycle");
+  await waitFor(async () => (await selected.innerText()) !== first);
+  await trigger("reverse");
+  await waitFor(async () => (await selected.innerText()) === first);
+  await blank.emulateMedia({ colorScheme: "dark" });
+  const background = () =>
+    blank
+      .locator("main")
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+  const dark = await background();
+  await blank.emulateMedia({ colorScheme: "light" });
+  assert.notEqual(await background(), dark);
+  console.log("PASS embedded New Tab recent tabs, cycle, reverse and themes");
   await trigger("cycle");
   assert.equal(await popupCount(), 0);
   assert.match(await active(), /new tab/i);
@@ -491,7 +519,12 @@ try {
   await blank.route("https://www.google.com/search**", (route) =>
     route.fulfill({ contentType: "text/html", body: "<title>Results</title>" }),
   );
-  await blank.goto("https://www.google.com/search?q=flushbar");
+  const count = ctx.pages().length;
+  await blankInput.fill("flushbar?");
+  await blankInput.press("Enter");
+  await blank.waitForURL("https://www.google.com/search?q=flushbar%3F");
+  assert.equal(ctx.pages().length, count);
+  console.log("PASS New Tab searches reuse the current tab");
   await trigger("palette");
   await trigger("cycle");
   assert.equal(await active(), "Results");

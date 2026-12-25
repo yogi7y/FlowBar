@@ -102,7 +102,7 @@ export default defineBackground(() => {
       const page = port.sender?.url?.split("#")[0];
       if (
         port.sender?.tab?.incognito ||
-        !["palette.html", "popup.html"].some(
+        !["palette.html", "popup.html", "newtab.html"].some(
           (name) => page === chrome.runtime.getURL(name),
         )
       ) {
@@ -138,11 +138,17 @@ export default defineBackground(() => {
     if (!tab.id) return;
     const url = tab.pendingUrl || tab.url || "";
     if (
+      url === chrome.runtime.getURL("newtab.html") ||
       /^(?:chrome:\/\/(?:newtab|new-tab-page|new-tab-page-third-party)(?:[/?#]|$)|chrome-search:\/\/)/i.test(
         url,
       )
-    )
+    ) {
+      // A different extension may own New Tab. Never open a fallback there.
+      await chrome.runtime
+        .sendMessage({ newTab: tab.id, command })
+        .catch(() => {});
       return;
+    }
     const popup = popups.get(tab.windowId);
     if (popup) {
       if (popup.port) popup.port.postMessage(command);

@@ -2,8 +2,10 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { hasCredentials, type Row, type Item } from "../model";
 import { Palette } from "./Palette";
-function toItem(t: chrome.tabs.Tab): Item {
+export function toItem(t: chrome.tabs.Tab): Item {
   const url = t.url || t.pendingUrl || "";
+  if (url === chrome.runtime.getURL("newtab.html"))
+    return { id: t.id!, title: "New Tab", domain: "newtab", url };
   let domain = "";
   try {
     domain = new URL(url).hostname.replace(/^www\./, "");
@@ -19,6 +21,15 @@ function toItem(t: chrome.tabs.Tab): Item {
     icon: t.favIconUrl ? icon.href : undefined,
   };
 }
+export function destination(row: Row) {
+  if (!row.value) return;
+  if (row.kind === "url") return row.value;
+  if (row.kind !== "search" || hasCredentials(row.value)) return;
+  const url = new URL("https://www.google.com/search");
+  url.searchParams.set("q", row.value);
+  return url.href;
+}
+
 export async function start(surface: "popup" | "overlay") {
   if (surface === "popup") {
     if (window !== top) return;
@@ -125,15 +136,9 @@ async function render(
           return;
         }
         await chrome.tabs.update(target.id!, { active: true });
-      } else if (row.kind === "url" && row.value) {
-        await chrome.tabs.create({
-          url: row.value,
-          windowId,
-        });
-      } else if (row.kind === "search" && row.value) {
-        const url = new URL("https://www.google.com/search");
-        url.searchParams.set("q", row.value);
-        await chrome.tabs.create({ url: url.href, windowId });
+      } else {
+        const url = destination(row);
+        if (url) await chrome.tabs.create({ url, windowId });
       }
     } catch (error) {
       busy = false;

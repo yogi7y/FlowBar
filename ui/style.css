@@ -153,3 +153,35 @@ p {
     outline-offset: -2px;
   }
 }
+
+.newtab {
+  --top: clamp(16px, 16dvh, max(16px, 50dvh - 270px));
+  min-height: 100dvh;
+  padding: var(--top) 12px 12px;
+  background:
+    radial-gradient(ellipse at 50% 0%, #dce9e0, transparent 74%), #f5f6f3;
+}
+@media (prefers-color-scheme: dark) {
+  .newtab {
+    background:
+      radial-gradient(ellipse at 50% 0%, #322830, transparent 74%), #18181b;
+  }
+}
+.newtab section {
+  margin: auto;
+  width: min(640px, 100%);
+  max-height: calc(100dvh - var(--top) - 12px);
+  border-radius: 26px;
+  box-shadow:
+    0 16px 48px #0002,
+    0 0 0 1px var(--edge);
+}
+.newtab [role="listbox"] {
+  max-height: calc(9 * 48px + 20px);
+}
+.newtab .bar:focus-within .focus-hint {
+  visibility: hidden;
+}
+.newtab .bar:has(+ [role="listbox"]:empty) {
+  border-color: transparent;
+}
