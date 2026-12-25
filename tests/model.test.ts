@@ -246,18 +246,37 @@ test("strong tabs then unique bookmarks then Google", () => {
     results(tabs, "issues", [], [saved, saved]).map((row) => row.kind),
   ).toEqual(["tab", "tab", "bookmark", "search"]);
 });
-test.each(["bookmark", " Bookmarks "])(
-  "lists every saved page for %s",
+test.each([
+  "BOO",
+  "book",
+  "Bookm",
+  "bookma",
+  "bookmar",
+  "bookmark",
+  " Bookmarks ",
+])("lists every saved page for %s", (query) => {
+  const pages = Array.from({ length: 15 }, (_, i) => ({
+    ...saved,
+    url: saved.url + i,
+  }));
+  const rows = results([], query, [], pages);
+  expect(
+    rows.filter((row) => row.kind === "bookmark").map((row) => row.value),
+  ).toEqual(pages.map((page) => page.url));
+  expect(rows.at(-1)?.kind).toBe("search");
+});
+test("bookmark prefix takes priority over matching tabs", () => {
+  const open = { ...tabs[0], title: "Books" };
+  expect(results([open], "boo", [], [saved]).map((row) => row.kind)).toEqual([
+    "bookmark",
+    "tab",
+    "search",
+  ]);
+});
+test.each(["b", "bo", "booking", "boost", "books", "bookmark ideas"])(
+  "normal search for %s",
   (query) => {
-    const pages = Array.from({ length: 15 }, (_, i) => ({
-      ...saved,
-      url: saved.url + i,
-    }));
-    const rows = results([], query, [], pages);
-    expect(
-      rows.filter((row) => row.kind === "bookmark").map((row) => row.value),
-    ).toEqual(pages.map((page) => page.url));
-    expect(rows.at(-1)?.kind).toBe("search");
+    expect(results([], query, [], [saved])).toEqual(results([], query));
   },
 );
 test("bookmark alias activates the existing tab", () => {

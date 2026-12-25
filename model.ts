@@ -16,6 +16,7 @@ export type Row = {
   current?: boolean;
   kind: "tab" | "bookmark" | "url" | "search";
   value?: string;
+  bookmarked?: boolean;
 };
 export function isFileInput(text: string) {
   return /^(?:file:|\/)/i.test(text.trim());
@@ -123,7 +124,8 @@ export function results(
   }
   // A bookmark can have a custom name unrelated to the live tab title.
   const saved = new Map<string, { page: SavedPage; score: number }>();
-  const showAllBookmarks = /^bookmarks?$/i.test(text);
+  const showAllBookmarks =
+    text.length >= 3 && "bookmarks".startsWith(text.toLowerCase());
   for (const page of bookmarks) {
     const points = showAllBookmarks ? Math.max(10, score(page)) : score(page);
     if (points >= 0 && points > (saved.get(page.url)?.score ?? -Infinity))
@@ -132,11 +134,24 @@ export function results(
   const rank = tabs
     .map((tab) => {
       const alias = saved.get(tab.url);
+      if (showAllBookmarks && alias) return { tab, score: -Infinity };
       return { tab, score: Math.max(score(tab), alias?.score ?? -Infinity) };
     })
     .filter((r) => r.score >= 0)
     .sort((a, b) => b.score - a.score);
-  for (const tab of tabs) saved.delete(tab.url);
+  const openBookmarks: Row[] = [];
+  for (const tab of tabs) {
+    const alias = saved.get(tab.url);
+    if (showAllBookmarks && alias) {
+      openBookmarks.push({
+        ...tab,
+        kind: "tab",
+        bookmarked: true,
+        title: alias.page.title,
+      });
+    }
+    saved.delete(tab.url);
+  }
   const matches = [...saved.values()]
     .sort((a, b) => b.score - a.score)
     .slice(0, showAllBookmarks ? saved.size : 10)
@@ -170,6 +185,16 @@ export function results(
   const strongTabs = rank.filter((r) => r.score >= 10).length;
   const strongBookmarks = matches.filter((r) => r.score >= 10).length;
   const bookmarksByRank = matches.map((m) => m.row);
+  if (showAllBookmarks) {
+    return [
+      ...openBookmarks,
+      ...bookmarksByRank,
+      ...rows.slice(0, strongTabs),
+      action,
+      ...suggestions,
+      ...rows.slice(strongTabs),
+    ];
+  }
   const exactBookmark = url && bookmarksByRank[0]?.value === url.href;
   return [
     ...rows.slice(0, strongTabs),

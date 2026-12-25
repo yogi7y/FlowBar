@@ -141,12 +141,16 @@ try {
   );
   await fresh.bringToFront();
   const savedFile = await open(fresh);
-  await savedFile.getByRole("combobox").fill("bookmark");
+  await savedFile.getByRole("combobox").fill("BOO");
   await savedFile
     .getByRole("group", { name: "Bookmarks" })
     .getByRole("option", { name: /Home lab Bookmark/ })
     .waitFor();
   await savedFile.getByRole("group", { name: "Suggestions" }).waitFor();
+  await fresh.keyboard.type("st");
+  await savedFile
+    .getByRole("group", { name: "Bookmarks" })
+    .waitFor({ state: "hidden" });
   await savedFile.getByRole("combobox").fill("home lab");
   await savedFile
     .getByRole("option")
@@ -693,7 +697,12 @@ try {
   const live = alias.getByRole("option", { name: /SavedGuide/ });
   await live.waitFor();
   assert.equal(await alias.getByText("Bookmark", { exact: true }).count(), 0);
-  await live.click();
+  await alias.getByRole("combobox").fill("boo");
+  await alias
+    .getByRole("group", { name: "Bookmarks" })
+    .getByRole("option", { name: /Zebra handbook/ })
+    .waitFor();
+  await large.keyboard.press("Enter");
   await waitFor(async () => (await active()) === "SavedGuide");
   assert.equal(ctx.pages().length, countBefore + 1);
   await savedTab.close();

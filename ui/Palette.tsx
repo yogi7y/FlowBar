@@ -61,9 +61,13 @@ function ShortcutHints() {
   );
 }
 
+function isBookmark(row: Row) {
+  return row.kind === "bookmark" || row.bookmarked;
+}
+
 function Icon({ row }: { row: Row }) {
   const [failed, setFailed] = useState<string>();
-  if (row.kind === "bookmark")
+  if (isBookmark(row))
     return (
       <Bookmark className="bookmark-icon" fill="currentColor" aria-hidden />
     );
@@ -101,11 +105,11 @@ export function Palette({
     const sections = new Map<string, Row[]>();
     for (const row of results(tabs, query, remote, bookmarks)) {
       const label =
-        row.kind === "tab"
+        row.kind === "tab" && !row.bookmarked
           ? query.trim()
             ? "Open tabs"
             : "Recent tabs"
-          : row.kind === "bookmark"
+          : isBookmark(row)
             ? "Bookmarks"
             : row.kind === "url"
               ? "Results"
@@ -372,10 +376,8 @@ export function Palette({
                       {row.current && (
                         <small className="current">Current</small>
                       )}
-                      <small
-                        title={row.kind === "bookmark" ? row.domain : undefined}
-                      >
-                        {row.kind === "bookmark"
+                      <small title={isBookmark(row) ? row.domain : undefined}>
+                        {isBookmark(row)
                           ? "Bookmark"
                           : newTab &&
                               row.kind !== "tab" &&
