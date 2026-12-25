@@ -24,98 +24,38 @@ export async function start(surface: "popup" | "overlay") {
     if (window !== top) return;
     const current = await chrome.windows.getCurrent();
     const port = chrome.runtime.connect({ name: String(current.id) });
-    function init(message: { command: string; modifier: string }) {
+    function init(message: { command: string }) {
       port.onMessage.removeListener(init);
-      listen(port, message.command, message.modifier);
+      listen(port, message.command);
     }
     port.onMessage.addListener(init);
     return;
   }
   if (window === top || parent !== top) return;
-  const [id, nonce, command, modifier] = location.hash.slice(1).split("/");
+  const [id, nonce, command] = location.hash.slice(1).split("/");
   if (!nonce || !Number.isInteger(Number(id))) return;
   const port = chrome.tabs.connect(Number(id), { frameId: 0, name: nonce });
-  listen(port, command, modifier, Number(id));
+  listen(port, command, Number(id));
 }
 
-function listen(
-  port: chrome.runtime.Port,
-  command: string,
-  modifier: string,
-  id?: number,
-) {
+function listen(port: chrome.runtime.Port, command: string, id?: number) {
   const queue: string[] = [];
   let mounted = false;
-  const switching = command === "cycle" || command === "reverse";
-  let visible = false;
-  let cycled = command === "reverse";
-  let searching = false;
   function dispatch(action: string) {
-    if (action === "release")
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-    else if (action === "palette") window.close();
+    if (action === "palette") window.close();
     else
       window.dispatchEvent(
         new CustomEvent("kin-step", { detail: action === "reverse" ? -1 : 1 }),
       );
   }
   function receive(action: string) {
-    // Chrome may deliver both the physical keyup and Karabiner's finish.
-    // Once search is latched, neither can submit the input.
-    if (action === "release") {
-      if (visible && !cycled) searching = true;
-      if (searching) return;
-    } else if (action === "cycle" || action === "reverse") cycled = true;
     if (!mounted) queue.push(action);
     else dispatch(action);
-  }
-  if (switching) {
-    document.body.style.opacity = "0";
-    window.addEventListener("input", () => {
-      searching = true;
-    });
-    // Karabiner holds F18 only after the initial Tab tap becomes a long press.
-    let timer: number | undefined;
-    let backward = false;
-    function stop() {
-      window.clearInterval(timer);
-      timer = undefined;
-    }
-    function advance() {
-      receive(backward ? "reverse" : "cycle");
-    }
-    window.addEventListener("keydown", (event) => {
-      if (!event.isTrusted || !event.ctrlKey) return;
-      if (event.key === "Shift") backward = true;
-      if (event.key !== "F18" || timer !== undefined) return;
-      event.preventDefault();
-      backward = event.shiftKey;
-      advance();
-      timer = window.setInterval(advance, 130);
-    });
-    window.addEventListener("blur", stop);
-    port.onDisconnect.addListener(stop);
-    window.addEventListener(
-      "keyup",
-      (event) => {
-        if (!event.isTrusted) return;
-        if (event.key === "Shift") backward = false;
-        if (event.key === "F18" || event.key === modifier) stop();
-        if (event.key === modifier) receive("release");
-      },
-      true,
-    );
   }
   async function ready() {
     if (!(await render(id === undefined ? undefined : port, command, id)))
       return;
     mounted = true;
-    if (switching) {
-      setTimeout(() => {
-        visible = true;
-        document.body.style.opacity = "1";
-      }, 150);
-    }
     queue.forEach(dispatch);
   }
   port.onMessage.addListener((action) =>

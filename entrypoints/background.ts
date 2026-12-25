@@ -2,7 +2,7 @@ import { defineBackground } from "wxt/utils/define-background";
 
 // Runs in Chrome's isolated world. Keep tab data and keyboard input in the
 // extension frame, and keep the frame's one-use connection name off the page DOM.
-function mount(command: string, tabId: number, modifier: string) {
+function mount(command: string, tabId: number) {
   const state = globalThis as typeof globalThis & {
     kin?: (command: string) => void;
   };
@@ -10,7 +10,6 @@ function mount(command: string, tabId: number, modifier: string) {
     state.kin(command);
     return;
   }
-  if (command === "finish") return;
   const switching = command !== "palette";
   const origin = document.activeElement;
   const host = document.createElement("div");
@@ -22,7 +21,7 @@ function mount(command: string, tabId: number, modifier: string) {
   frame.src =
     chrome.runtime.getURL("palette.html") +
     "#" +
-    [tabId, nonce, command, modifier].join("/");
+    [tabId, nonce, command].join("/");
   frame.title = "Kin tab palette";
   host.style.cssText =
     "all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;display:block!important;";
@@ -35,7 +34,6 @@ function mount(command: string, tabId: number, modifier: string) {
     if (!host.isConnected && !state.kin) return;
     delete state.kin;
     clearTimeout(timeout);
-    window.removeEventListener("keyup", release, true);
 
     chrome.runtime.onConnect.removeListener(connect);
     host.remove();
@@ -46,10 +44,6 @@ function mount(command: string, tabId: number, modifier: string) {
   function send(action: string) {
     if (channel) channel.postMessage(action);
     else pending.push(action);
-  }
-  function release(e: KeyboardEvent) {
-    if (!switching || !e.isTrusted) return;
-    if (e.type === "keyup" && e.key === modifier) send("release");
   }
   function connect(port: chrome.runtime.Port) {
     if (port.name !== nonce || port.sender?.id !== chrome.runtime.id) return;
@@ -65,38 +59,21 @@ function mount(command: string, tabId: number, modifier: string) {
   }
   const timeout = setTimeout(close, 5000);
   state.kin = (next) => {
-    if (next === "finish") {
-      if (switching) send("release");
-      return;
-    }
     if (next === "palette" || !switching) close();
     else send(next);
   };
   chrome.runtime.onConnect.addListener(connect);
-  window.addEventListener("keyup", release, true);
 
   root.append(frame);
   document.documentElement.append(host);
-  if (!switching) frame.focus();
-  else if (
-    origin instanceof HTMLIFrameElement ||
-    origin instanceof HTMLFrameElement
-  ) {
-    // A keyup in a child document never bubbles to our top-level listener.
-    host.tabIndex = -1;
-    host.focus({ preventScroll: true });
-  }
+  frame.focus();
 }
 export default defineBackground(() => {
-  const modifier = navigator.platform.startsWith("Mac") ? "Control" : "Alt";
-  async function switchDirectly(command: string, tab: chrome.tabs.Tab) {
-    if (command !== "cycle" && command !== "reverse") return;
-    const tabs = await chrome.tabs.query({ windowId: tab.windowId });
-    if (!tabs.some((t) => t.active && t.id === tab.id)) return;
-    const recent = tabs
-      .filter((t) => !t.active)
-      .sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0));
-    const target = command === "reverse" ? recent.at(-1) : recent[0];
+  async function previousTab(windowId: number) {
+    const tabs = await chrome.tabs.query({ windowId, active: false });
+    const target = tabs.sort(
+      (a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0),
+    )[0];
     if (target?.id) await chrome.tabs.update(target.id, { active: true });
   }
 
@@ -113,18 +90,19 @@ export default defineBackground(() => {
     const windowId = Number(port.name);
     const popup = popups.get(windowId);
     if (!popup) {
-      port.postMessage({ command: "palette", modifier });
+      port.postMessage({ command: "palette" });
       return;
     }
     popup.port = port;
     port.onDisconnect.addListener(() => {
       if (popups.get(windowId) === popup) popups.delete(windowId);
     });
-    port.postMessage({ command: popup.first, modifier });
+    port.postMessage({ command: popup.first });
     popup.pending.forEach((step) => port.postMessage(step));
   });
 
   async function handle(command: string, tab: chrome.tabs.Tab) {
+    if (command === "previous") return previousTab(tab.windowId);
     if (!tab.id) return;
     const url = tab.pendingUrl || tab.url || "";
     if (
@@ -132,29 +110,27 @@ export default defineBackground(() => {
         url,
       )
     )
-      return switchDirectly(command, tab);
+      return;
     const popup = popups.get(tab.windowId);
     if (popup) {
-      const action = command === "finish" ? "release" : command;
-      if (popup.port) popup.port.postMessage(action);
-      else popup.pending.push(action);
+      if (popup.port) popup.port.postMessage(command);
+      else popup.pending.push(command);
       return;
     }
     try {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: mount,
-        args: [command, tab.id, modifier],
+        args: [command, tab.id],
       });
     } catch {
-      if (command === "finish") return;
       // Keep the centered overlay on ordinary Google results when permitted.
       if (
         /^https?:\/\/(?:www\.)?google\.(?:com|[a-z]{2}|(?:com|co)\.[a-z]{2})\/search(?:[/?#]|$)/i.test(
           url,
         )
       )
-        return switchDirectly(command, tab);
+        return;
       if (command === "palette")
         return chrome.action.openPopup({ windowId: tab.windowId });
       const session: Session = { first: command, pending: [] };
@@ -172,10 +148,10 @@ export default defineBackground(() => {
     }
   }
 
-  // A tap can send finish before executeScript has registered the session.
+  // Serialize rapid toggles so each query sees the previous activation.
   let ordered = Promise.resolve();
   chrome.commands.onCommand.addListener((command, source) => {
-    if (!["palette", "cycle", "reverse", "finish"].includes(command)) return;
+    if (!["palette", "cycle", "reverse", "previous"].includes(command)) return;
     ordered = ordered
       .then(async () => {
         const tab = source?.id

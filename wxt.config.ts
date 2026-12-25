@@ -20,11 +20,11 @@ export default defineConfig({
       },
       cycle: {
         suggested_key: { default: "Alt+Q", mac: "MacCtrl+Q" },
-        description: "Cycle recent tabs",
+        description: "Open tab search or move forward",
       },
-      finish: {
+      previous: {
         suggested_key: { mac: "MacCtrl+Shift+9" },
-        description: "Confirm tab switch on Control release (Karabiner)",
+        description: "Switch immediately to the previous tab",
       },
       reverse: {
         suggested_key: { default: "Alt+Shift+Q", mac: "MacCtrl+Shift+Q" },

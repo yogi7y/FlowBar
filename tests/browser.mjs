@@ -75,7 +75,7 @@ try {
       async () =>
         (await chrome.runtime.getContexts({ contextTypes: ["POPUP"] })).length,
     );
-  for (const command of ["palette", "cycle", "reverse", "finish"]) {
+  for (const command of ["palette", "cycle", "reverse", "previous"]) {
     await trigger(command);
     assert.equal(await popupCount(), 0);
   }
@@ -163,18 +163,16 @@ try {
     /Charlie/.test(await sw.locator("[aria-selected=true]").innerText()),
   );
   await a.keyboard.up(modifier);
+  assert.equal(await active(), "Alpha");
+  await a.keyboard.press("Enter");
   await waitFor(async () => (await active()) === "Charlie");
-  console.log("PASS fuzzy selection, hold, cycle, reverse, release");
-  for (const [page, expected] of [
-    [c, "Alpha"],
-    [a, "Charlie"],
-  ]) {
-    await page.keyboard.down(modifier);
-    await trigger("cycle");
-    await page.keyboard.up(modifier);
-    await waitFor(async () => (await active()) === expected);
+  console.log("PASS cycling waits for Enter after release");
+  for (const expected of ["Alpha", "Charlie", "Alpha", "Charlie"]) {
+    await trigger("previous");
+    assert.equal(await active(), expected);
+    assert.equal(await popupCount(), 0);
   }
-  console.log("PASS immediate release twice without waiting for UI");
+  console.log("PASS rapid previous-tab toggles without UI");
 
   const otherModifier = modifier === "Control" ? "Alt" : "Control";
   const focused = await open(c);
@@ -214,7 +212,6 @@ try {
     "Switcher changed page pixels outside the panel",
   );
   await c.keyboard.up(modifier);
-  await trigger("finish");
   const tabSearch = held.getByRole("combobox");
   assert.equal(
     await held.evaluate(() => document.activeElement.tagName),
@@ -230,7 +227,6 @@ try {
   assert.equal(ctx.pages().length, tabCount);
   await tabSearch.fill("Alph");
   await c.keyboard.press(modifier);
-  await trigger("finish");
   assert.equal(await active(), "Charlie");
   await c.keyboard.press("Enter");
   await waitFor(async () => (await active()) === "Alpha");
@@ -239,57 +235,15 @@ try {
     "PASS single hold, focused tab search, duplicate release and Enter",
   );
 
-  const extra = await ctx.newPage();
-  await extra.goto(base + "/Delta");
-  await c.bringToFront();
-  const session = await ctx.newCDPSession(c);
-  const signal = (type, modifiers) =>
-    session.send("Input.dispatchKeyEvent", {
-      type,
-      key: "F18",
-      code: "F18",
-      windowsVirtualKeyCode: 129,
-      modifiers,
-    });
-  for (const direction of [1, -1]) {
-    await c.keyboard.down(modifier);
-    const menu = await open(c, direction === 1 ? "cycle" : "reverse");
-    const index = () =>
-      menu
-        .getByRole("option")
-        .evaluateAll((rows) =>
-          rows.findIndex((row) => row.getAttribute("aria-selected") === "true"),
-        );
-    const start = await index();
-    assert.equal(await menu.getByRole("option").count(), 4);
-    const flags = direction === 1 ? 2 : 10;
-    await signal("rawKeyDown", flags);
-    for (let i = 1; i <= 4; i++)
-      await waitFor(
-        async () => (await index()) === (start + direction * i + 8) % 4,
-      );
-    await signal("keyUp", flags);
-    const paused = await index();
-    await c.waitForTimeout(350);
-    assert.equal(await index(), paused);
-    assert.equal(await active(), "Charlie");
-    await c.keyboard.press("Escape");
-    await c.keyboard.up(modifier);
-    await waitFor(() => c.frames().length === 1);
-  }
-  await session.detach();
-  await extra.close();
-  console.log("PASS held Tab in both directions, wrap, pause and cancel");
+  const backwards = await open(c, "reverse");
+  assert.equal(
+    await backwards.getByRole("option").last().getAttribute("aria-selected"),
+    "true",
+  );
+  await c.mouse.click(5, 5);
+  await waitFor(() => c.frames().length === 1);
+  assert.equal(await active(), "Charlie");
 
-  async function returnToCharlie() {
-    await waitFor(async () => (await active()) === "Alpha");
-    await waitFor(
-      () => !c.frames().some((f) => f.url().includes("/palette.html")),
-    );
-    await trigger("cycle");
-    await a.keyboard.press(modifier);
-    await waitFor(async () => (await active()) === "Charlie");
-  }
   await c.evaluate(() => {
     const embedded = document.createElement("iframe");
     embedded.srcdoc = "<input>";
@@ -303,17 +257,19 @@ try {
   await c.keyboard.down(modifier);
   await trigger("cycle");
   await c.keyboard.up(modifier);
-  await returnToCharlie();
-  await c.evaluate(() => document.querySelector("iframe").remove());
-  // Simulate the OS having delivered keyup before the worker starts.
-  await c.keyboard.press(modifier);
-  await trigger("cycle");
-  await trigger("finish");
-  await returnToCharlie();
-  await trigger("finish");
+  await waitFor(() =>
+    c.frames().some((f) => f.url().includes("/palette.html")),
+  );
+  const quick = c.frames().find((f) => f.url().includes("/palette.html"));
+  await quick.getByRole("combobox").waitFor();
+  await c.waitForTimeout(400);
   assert.equal(await active(), "Charlie");
-  assert.equal(c.frames().length, 1);
-  console.log("PASS releases from an embedded input and before injection");
+  await c.keyboard.press("Escape");
+  await waitFor(() => c.frames().length === 2);
+  await c.evaluate(() => document.querySelector("iframe").remove());
+  console.log(
+    "PASS quick tap from embedded input stays open, outside click and Escape cancel",
+  );
 
   const stale = await open(c);
   await stale.getByRole("combobox").fill("Bravo");
@@ -389,28 +345,11 @@ try {
   );
   const blank = await ctx.newPage();
   await blank.goto("chrome://newtab/");
-  for (const command of ["cycle", "reverse"]) {
-    await blank.bringToFront();
-    const expected = await worker.evaluate(
-      async (reverse) =>
-        (await chrome.tabs.query({ active: false, currentWindow: true }))
-          .sort((a, b) => b.lastAccessed - a.lastAccessed)
-          .at(reverse ? -1 : 0).id,
-      command === "reverse",
-    );
-    await trigger(command);
-    await waitFor(() =>
-      worker.evaluate(
-        async (id) => (await chrome.tabs.get(id)).active,
-        expected,
-      ),
-    );
-    await trigger("finish");
-    assert.equal(await popupCount(), 0);
-  }
-  console.log(
-    "PASS direct forward and reverse switching on New Tab without popup",
-  );
+  await trigger("cycle");
+  assert.equal(await popupCount(), 0);
+  assert.match(await active(), /new tab/i);
+  await trigger("previous");
+  assert.doesNotMatch(await active(), /new tab/i);
   await blank.bringToFront();
   await blank.route("https://www.google.com/search**", (route) =>
     route.fulfill({ contentType: "text/html", body: "<title>Results</title>" }),
@@ -418,6 +357,8 @@ try {
   await blank.goto("https://www.google.com/search?q=kin");
   await trigger("palette");
   await trigger("cycle");
+  assert.equal(await active(), "Results");
+  await trigger("previous");
   assert.notEqual(await active(), "Results");
   assert.equal(await popupCount(), 0);
   console.log("PASS blocked Google results skip toolbar fallback");
