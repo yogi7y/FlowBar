@@ -1,3 +1,4 @@
+import { createSuggester } from "../suggestions";
 import { defineBackground } from "wxt/utils/define-background";
 
 // Runs in Chrome's isolated world. Keep tab data and keyboard input in the
@@ -95,7 +96,28 @@ export default defineBackground(() => {
     port?: chrome.runtime.Port;
   };
   const popups = new Map<number, Session>();
+  const suggest = createSuggester();
   chrome.runtime.onConnect.addListener((port) => {
+    if (port.name === "suggestions") {
+      const page = port.sender?.url?.split("#")[0];
+      if (
+        port.sender?.tab?.incognito ||
+        !["palette.html", "popup.html"].some(
+          (name) => page === chrome.runtime.getURL(name),
+        )
+      ) {
+        port.disconnect();
+        return;
+      }
+      const controller = new AbortController();
+      port.onDisconnect.addListener(() => controller.abort());
+      port.onMessage.addListener(async (query: unknown) => {
+        if (typeof query !== "string") return;
+        const rows = await suggest(query, controller.signal);
+        if (!controller.signal.aborted) port.postMessage(rows);
+      });
+      return;
+    }
     if (port.sender?.url !== chrome.runtime.getURL("popup.html")) return;
     const windowId = Number(port.name);
     const popup = popups.get(windowId);

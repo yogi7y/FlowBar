@@ -1,3 +1,4 @@
+import { parse } from "tldts";
 import { commandScore } from "@luma/core";
 export type Item = {
   id: number;
@@ -19,9 +20,11 @@ export type Row = {
 export function address(text: string) {
   if (!text || /\s/.test(text)) return;
   const explicit = /^https?:\/\//i.test(text);
+  const host = text.split(/[/?#]/, 1)[0].replace(/:\d+$/, "");
+  if (!explicit && /^\d+(?:\.\d+){1,2}$/.test(host)) return;
   if (
     !explicit &&
-    !/^(?:localhost|\[::1\]|[^:/?#@]+\.[^:/?#@]+)(?::\d+)?(?:[/?#]|$)/i.test(
+    !/^(?:localhost|\[[a-f\d:]+\]|[^:/?#@]+\.[^:/?#@]+)(?::\d+)?(?:[/?#]|$)/i.test(
       text,
     )
   )
@@ -33,6 +36,15 @@ export function address(text: string) {
     );
     if (url.username || url.password || !url.hostname) return;
 
+    if (!explicit) {
+      const info = parse(url.hostname);
+      if (
+        !info.isIcann &&
+        !info.isIp &&
+        !/(?:^|\.)(?:localhost|local|internal|lan|test)$/i.test(url.hostname)
+      )
+        return;
+    }
     return url;
   } catch {
     return;
@@ -45,7 +57,11 @@ export function hasCredentials(input: string) {
   if (/^(?:[a-z][\w+.-]*:\/+|\/\/)[^/?#]*@/i.test(text)) return true;
   return /^[^\s/?#@:]+:[^/?#]*@/.test(text);
 }
-export function results(tabs: Item[], query: string): Row[] {
+export function results(
+  tabs: Item[],
+  query: string,
+  suggestions: Row[] = [],
+): Row[] {
   const text = query.trim();
   if (hasCredentials(text)) return [];
   const url = address(text);
@@ -85,7 +101,7 @@ export function results(tabs: Item[], query: string): Row[] {
         };
 
     const i = rank.findIndex((r) => r.score < (precise ? 20000 : 10));
-    rows.splice(i === -1 ? rows.length : i, 0, action);
+    rows.splice(i === -1 ? rows.length : i, 0, action, ...suggestions);
   }
   return rows;
 }

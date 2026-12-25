@@ -18,7 +18,19 @@ await writeFile(join(dir, "manifest.json"), JSON.stringify(manifest));
 const bg = join(dir, "background.js");
 await writeFile(
   bg,
-  "const register=chrome.commands.onCommand.addListener.bind(chrome.commands.onCommand);chrome.commands.onCommand.addListener=fn=>{self.trigger=fn;register(fn)};\n" +
+  `self.requests = [];
+  self.fetch = async (url) => {
+    const q = new URL(url).searchParams.get("q");
+    self.requests.push(q);
+    if(q === "zzz") return Response.json([q,[q,"zzz news","zzz NEWS","red","blue","green","last","extra"]]);
+    if(q === "zzz n") {
+      await new Promise(resolve => setTimeout(resolve,250));
+      return Response.json([q,["zzz next","zzz news"]]);
+    }
+    return Response.json([q,[]]);
+  };
+` +
+    "const register=chrome.commands.onCommand.addListener.bind(chrome.commands.onCommand);chrome.commands.onCommand.addListener=fn=>{self.trigger=fn;register(fn)};\n" +
     (await readFile(bg, "utf8")),
 );
 const server = createServer(async (req, res) => {
@@ -167,19 +179,7 @@ try {
   await waitFor(() => c.frames().length === 1);
   assert.equal(await c.evaluate(() => document.activeElement.tagName), "INPUT");
   console.log("PASS keyboard, ordering, real favicon, focus restoration");
-  const requests = [];
-  await ctx.route("https://suggestqueries.google.com/**", async (route) => {
-    const q = new URL(route.request().url()).searchParams.get("q");
-    requests.push(q);
-    if (q === "zzz")
-      return route.fulfill({
-        json: [
-          q,
-          [q, "zzz news", "zzz NEWS", "red", "blue", "green", "last", "extra"],
-        ],
-      });
-    return route.abort();
-  });
+  const requests = () => worker.evaluate(() => self.requests);
   const next = await open(c);
   await next.getByRole("combobox").fill("alph");
   await c.keyboard.press("Enter");
@@ -226,7 +226,9 @@ try {
   await input.fill("127.0.0.1:1");
   await c.waitForTimeout(250);
   assert.ok(
-    !requests.some((q) => q.includes("dummy") || q.includes("127.0.0.1")),
+    !(await requests()).some(
+      (q) => q.includes("dummy") || q.includes("127.0.0.1"),
+    ),
   );
   assert.match(
     await focused.locator("[aria-selected=true]").innerText(),
@@ -269,7 +271,7 @@ try {
   await c.keyboard.type("zzz");
   await waitFor(async () => (await held.getByRole("option").count()) === 6);
   assert.deepEqual(
-    requests.filter((q) => q.startsWith("z")),
+    (await requests()).filter((q) => q.startsWith("z")),
     ["zzz"],
   );
   assert.match(
@@ -282,6 +284,19 @@ try {
     /zzz news/,
   );
   assert.equal(ctx.pages().length, tabCount);
+  await tabSearch.fill("zzz n");
+  await c.keyboard.press("ArrowDown");
+  assert.match(
+    await held.locator("[aria-selected=true]").innerText(),
+    /zzz news/,
+  );
+  await held.getByRole("option", { name: /zzz next/ }).waitFor();
+  assert.match(
+    await held.locator("[aria-selected=true]").innerText(),
+    /zzz news/,
+  );
+  await tabSearch.fill("what is react?");
+  await waitFor(async () => (await requests()).includes("what is react?"));
   await tabSearch.fill("Alph");
   await c.keyboard.press(modifier);
   assert.equal(await active(), "Charlie");
@@ -418,6 +433,7 @@ try {
   await suggestions.getByRole("combobox").fill("zzz");
   const prediction = suggestions.getByRole("option", { name: /zzz news/ });
   await prediction.waitFor();
+  assert.equal((await requests()).filter((q) => q === "zzz").length, 1);
   const clicked = ctx.waitForEvent("page", { timeout: 6000 });
   await prediction.click();
   const google = await clicked;

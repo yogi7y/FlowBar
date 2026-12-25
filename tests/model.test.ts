@@ -92,3 +92,135 @@ test("Google results are deduplicated and stale or malformed replies ignored", (
     ]).map((r) => r.value),
   ).toEqual(["solar eclipse"]);
 });
+
+import { createSuggester } from "../suggestions";
+import { afterEach, vi } from "vitest";
+
+test.each([
+  "what is react?",
+  "C#",
+  "C++",
+  "node.js",
+  "3.14",
+  "React 19.2",
+  "how to reset password",
+  "how to create api key",
+  "10:30 am",
+  "MacBook (2026)",
+  "100% cotton",
+  "$100 in INR",
+  "AC/DC",
+  "site:github.com react",
+  "npm install @types/node",
+  "hello 👋",
+  "क्यों?",
+  "東京 天気",
+  "2026",
+  '"exact phrase"',
+  "2+2",
+])("supports search: %s", (text) => {
+  expect(canSuggest(text)).toBe(true);
+  expect(results([], text)[0]).toMatchObject({ kind: "search", value: text });
+});
+test.each([
+  "github.com",
+  "https://node.js/",
+  "localhost:3000",
+  "192.168.1.1",
+  "[::1]:8080",
+  "example.co.uk",
+  "例子.中国",
+])("recognizes %s as navigation", (value) => {
+  expect(address(value)).toBeDefined();
+  expect(canSuggest(value)).toBe(false);
+});
+test.each([
+  "/Users/me/file",
+  "~/Documents/private",
+  "../tmp/private",
+  "C:\\Users\\me",
+  "admin:sample",
+  "dev.internal",
+  "10.0.0.4/path",
+  "https://example.com/?token=abc",
+  "GHp_sampletoken",
+  "Bearer sample",
+  "token=xyz",
+  "123 456",
+  "invoice 123 456",
+  "mail me@example.com",
+  "foo\nbar",
+  "[fd00::1]",
+  "chrome://settings",
+])("keeps %s out of predictions", (value) =>
+  expect(canSuggest(value)).toBe(false),
+);
+test("counts Unicode characters at both boundaries", () => {
+  expect(canSuggest("😀")).toBe(false);
+  expect(canSuggest("😀😀")).toBe(true);
+  expect(canSuggest("😀".repeat(200))).toBe(true);
+  expect(canSuggest("字".repeat(201))).toBe(false);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+function fixture() {
+  vi.useFakeTimers();
+  const fetch = vi.fn(async (url: URL) => {
+    const text = url.searchParams.get("q");
+    return Response.json([text, [text + " tests"]]);
+  });
+  vi.stubGlobal("fetch", fetch);
+  const suggest = createSuggester();
+  const ask = (q: string) => suggest(q, new AbortController().signal);
+  return { fetch, ask };
+}
+test("cache hits don't extend the five minute lifetime", async () => {
+  const { fetch, ask } = fixture();
+  await ask("react?");
+  vi.advanceTimersByTime(299999);
+  expect((await ask("react?"))[0].title).toBe("react? tests");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(1);
+  await ask("react?");
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+test("evicts the least recently used of 100 queries", async () => {
+  const { fetch, ask } = fixture();
+  for (let i = 0; i < 100; i++) await ask("term " + i);
+  await ask("term 0");
+  await ask("term 100");
+  await ask("term 0");
+  await ask("term 1");
+  expect(fetch).toHaveBeenCalledTimes(102);
+});
+test("honors Retry-After while serving cached results", async () => {
+  const { fetch, ask } = fixture();
+  await ask("cached");
+  fetch.mockResolvedValueOnce(
+    new Response(null, { status: 429, headers: { "Retry-After": "30" } }),
+  );
+  expect(await ask("new")).toEqual([]);
+  vi.advanceTimersByTime(29999);
+  expect(await ask("retry")).toEqual([]);
+  expect(await ask("cached")).toHaveLength(1);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  vi.advanceTimersByTime(1);
+  expect(await ask("retry")).toHaveLength(1);
+});
+test("backs off on repeated failures without caching errors", async () => {
+  const { fetch, ask } = fixture();
+  fetch
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await ask("new");
+  await ask("new");
+  vi.advanceTimersByTime(1000);
+  await ask("new");
+  vi.advanceTimersByTime(1999);
+  await ask("new");
+  expect(fetch).toHaveBeenCalledTimes(2);
+  vi.advanceTimersByTime(1);
+  expect(await ask("new")).toHaveLength(1);
+});

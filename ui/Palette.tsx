@@ -2,13 +2,14 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LumaProvider } from "@luma/web";
 import { ArrowUpRight, CornerDownLeft, Globe, Search } from "lucide-react";
 import { hasCredentials, results, type Item, type Row } from "../model";
-import { canSuggest, suggest } from "../suggestions";
+import { canSuggest } from "../suggestions";
 import "./style.css";
 
 type Props = {
   tabs: Item[];
   reverse: boolean;
   popup: boolean;
+  incognito: boolean;
   onPick: (row: Row) => void;
   onCancel: () => void;
 };
@@ -27,7 +28,14 @@ function Icon({ row }: { row: Row }) {
   );
 }
 
-export function Palette({ tabs, reverse, popup, onPick, onCancel }: Props) {
+export function Palette({
+  tabs,
+  reverse,
+  popup,
+  incognito,
+  onPick,
+  onCancel,
+}: Props) {
   const [media] = useState(() =>
     window.matchMedia("(prefers-color-scheme: dark)"),
   );
@@ -36,33 +44,34 @@ export function Palette({ tabs, reverse, popup, onPick, onCancel }: Props) {
   const [remote, setRemote] = useState<Row[]>([]);
   const [composing, setComposing] = useState(false);
   const rows = useMemo(
-    () => [...results(tabs, query), ...remote],
+    () => results(tabs, query, remote),
     [tabs, query, remote],
   );
   const initial = reverse ? tabs.length - 1 : Math.min(1, tabs.length - 1);
   const placeholder = "Search tabs, Google or enter a URL";
   useLayoutEffect(() => {
     const text = query.trim();
-    if (composing || chrome.extension.inIncognitoContext || !canSuggest(text))
-      return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      try {
-        const matches = await suggest(text, controller.signal);
-        if (!controller.signal.aborted && matches.length) setRemote(matches);
-      } catch {
-        // Offline, cancelled and unavailable providers leave local results intact.
-      }
+    if (composing || incognito || !canSuggest(text)) return;
+    let port: chrome.runtime.Port | undefined;
+    const timer = window.setTimeout(() => {
+      const request = chrome.runtime.connect({ name: "suggestions" });
+      port = request;
+      request.onMessage.addListener((matches: Row[]) => {
+        if (port === request) setRemote(matches);
+        request.disconnect();
+      });
+      request.postMessage(text);
     }, 100);
     return () => {
       window.clearTimeout(timer);
-      controller.abort();
+      port?.disconnect();
+      port = undefined;
     };
-  }, [query, composing]);
+  }, [query, composing, incognito]);
   const [index, setIndex] = useState(initial);
   // Repeated steps can arrive before React paints.
   const cursor = useRef(index);
-  const previous = useRef({ rows, tabs });
+  const previous = useRef({ rows, query });
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const option = rows[index] ? "flushbar-row-" + index : undefined;
@@ -72,17 +81,17 @@ export function Palette({ tabs, reverse, popup, onPick, onCancel }: Props) {
     setIndex(next);
   }
 
-  // Preserve the selected tab by identity when a different tab disappears.
+  // Keep selection by identity across asynchronous tab and suggestion changes.
   // A removed match must never turn Enter into an unintended web search.
   useLayoutEffect(() => {
     const old = previous.current;
-    previous.current = { rows, tabs };
-    if (old.tabs === tabs) return;
+    previous.current = { rows, query };
+    if (old.query !== query) return;
     const prior = old.rows[cursor.current];
     if (!prior) return;
     const next = rows.findIndex((row) => row.id === prior.id);
     select(next);
-  }, [rows, tabs]);
+  }, [rows, query]);
 
   useLayoutEffect(() => {
     const update = () => setDark(media.matches);
@@ -219,7 +228,17 @@ export function Palette({ tabs, reverse, popup, onPick, onCancel }: Props) {
               onCompositionStart={() => setComposing(true)}
               onCompositionEnd={() => setComposing(false)}
               onChange={(e) => {
-                setRemote([]);
+                const text = e.target.value.trim();
+                const prefix = text.toLowerCase();
+                setRemote((old) =>
+                  !incognito && canSuggest(text)
+                    ? old.filter(
+                        (row) =>
+                          row.title.toLowerCase().startsWith(prefix) &&
+                          row.title.toLowerCase() !== prefix,
+                      )
+                    : [],
+                );
                 setQuery(e.target.value);
                 select(e.target.value.trim() ? 0 : initial);
               }}

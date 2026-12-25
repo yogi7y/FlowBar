@@ -158,6 +158,7 @@ async function render(
     flushSync(() =>
       root.render(
         <Palette
+          incognito={active.incognito || chrome.extension.inIncognitoContext}
           popup={!port}
           reverse={command === "reverse"}
           tabs={tabs}
