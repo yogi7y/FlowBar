@@ -19,9 +19,9 @@ function toItem(t: chrome.tabs.Tab): Item {
     icon: t.favIconUrl ? icon.href : undefined,
   };
 }
-export function start(popup: boolean) {
-  if (popup) {
-    if (window === top) void render();
+export function start(surface: "popup" | "overlay" | "launch") {
+  if (surface !== "overlay") {
+    if (window === top) void render(undefined, surface);
     return;
   }
   if (window === top || parent !== top) return;
@@ -53,18 +53,29 @@ async function render(
   command = "palette",
   id?: number,
 ) {
-  const switching = command !== "palette";
+  const switching = command === "cycle" || command === "reverse";
+  const launch = command === "launch";
   const close = () => (port ? port.postMessage("close") : window.close());
-  const [active] = await chrome.tabs.query({
-    active: true,
-    currentWindow: true,
-  });
-  if (!active || (id !== undefined && id !== active.id)) {
+  const active = launch
+    ? await chrome.tabs.getCurrent()
+    : (
+        await chrome.tabs.query({
+          active: true,
+          currentWindow: true,
+        })
+      )[0];
+  if (!active?.id || (id !== undefined && id !== active.id)) {
     close();
     return false;
   }
-  const tabs = (await chrome.tabs.query({ windowId: active.windowId }))
-    .filter((t) => !t.active && t.id !== undefined)
+  const { id: activeId, windowId } = active;
+  const tabs = (await chrome.tabs.query({ windowId }))
+    .filter(
+      (t) =>
+        t.id !== activeId &&
+        t.id !== undefined &&
+        (!launch || t.id !== active.openerTabId),
+    )
     .sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0))
     .map(toItem);
   if (switching && !tabs.length) {
@@ -78,18 +89,30 @@ async function render(
     try {
       if (row.kind === "tab") {
         const target = await chrome.tabs.get(Number(row.id));
-        if (target.windowId === active.windowId)
+        if (target.windowId === windowId)
           await chrome.tabs.update(target.id!, { active: true });
       } else if (row.kind === "url" && row.value) {
-        await chrome.tabs.create({ url: row.value, windowId: active.windowId });
+        if (launch) await chrome.tabs.update(activeId, { url: row.value });
+        else
+          await chrome.tabs.create({
+            url: row.value,
+            windowId,
+          });
       } else if (row.kind === "search" && row.value) {
-        await chrome.search.query({ text: row.value, disposition: "NEW_TAB" });
+        if (launch)
+          await chrome.search.query({ text: row.value, tabId: activeId });
+        else
+          await chrome.search.query({
+            text: row.value,
+            disposition: "NEW_TAB",
+          });
       }
     } catch (error) {
       console.warn("Kin could not open this result", error);
-    } finally {
-      close();
+      busy = false;
+      return;
     }
+    if (!launch || row.kind === "tab") close();
   }
   if (port) {
     document.addEventListener("visibilitychange", () => {
@@ -107,10 +130,11 @@ async function render(
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
     });
   }
+
   flushSync(() =>
     createRoot(document.getElementById("root")!).render(
       <Palette
-        popup={!port}
+        popup={command === "popup"}
         switching={switching}
         tabs={tabs}
         onPick={pick}

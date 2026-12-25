@@ -72,8 +72,32 @@ function mount(command: string, tabId: number) {
   if (!switching) frame.focus();
 }
 export default defineBackground(() => {
-  chrome.commands.onCommand.addListener(async (command, tab) => {
-    if (!tab?.id || !["palette", "cycle", "reverse"].includes(command)) return;
+  chrome.commands.onCommand.addListener(async (command, source) => {
+    if (!["palette", "cycle", "reverse"].includes(command)) return;
+    const tab = source?.id
+      ? source
+      : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+    if (!tab?.id) return;
+    // Chrome forbids injection on its New Tab page. Navigating it
+    // in place also leaves keyboard focus in the address bar. Open a focused
+    // draft beside it and reuse that draft for the submitted destination.
+    const url = tab.pendingUrl || tab.url;
+    if (command === "palette") {
+      const launch = chrome.runtime.getURL("launch.html");
+      if (url === launch) {
+        await chrome.tabs.remove(tab.id);
+        return;
+      }
+      if (url === "chrome://newtab/" || url === "chrome://new-tab-page/") {
+        await chrome.tabs.create({
+          url: launch,
+          windowId: tab.windowId,
+          index: tab.index + 1,
+          openerTabId: tab.id,
+        });
+        return;
+      }
+    }
     try {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },

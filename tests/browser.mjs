@@ -45,16 +45,6 @@ try {
   const worker =
     ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker"));
   console.log(await worker.evaluate(() => chrome.commands.getAll()));
-  const pages = [];
-  for (const name of ["Alpha", "Bravo", "Charlie"]) {
-    const page = pages.length ? await ctx.newPage() : ctx.pages()[0];
-    page.on("pageerror", (e) => console.error(e.message));
-    page.on("console", (msg) => {
-      if (msg.type() === "error") console.error(msg.text());
-    });
-    await page.goto(base + "/" + name);
-    pages.push(page);
-  }
   const trigger = (command) =>
     worker.evaluate(
       async (c) =>
@@ -77,6 +67,67 @@ try {
     }
     throw Error("Timed out: " + check);
   }
+  // Start with Chrome's own New Tab and no other tabs in this window.
+  const fresh = ctx.pages()[0];
+  await fresh.goto("chrome://newtab/");
+  async function launchFresh(missing = false) {
+    const opened = ctx.waitForEvent("page");
+    if (missing) await worker.evaluate(async () => self.trigger("palette"));
+    else await trigger("palette");
+    const draft = await opened;
+    await draft
+      .getByRole("combobox", { name: "Search tabs or enter a URL" })
+      .waitFor();
+    assert.equal(
+      await draft.evaluate(() => document.activeElement.tagName),
+      "INPUT",
+    );
+    assert.equal(await draft.getByRole("option").count(), 0);
+    await draft.keyboard.press("Enter");
+    assert.equal(await draft.getByRole("dialog").count(), 1);
+    return draft;
+  }
+  const draft = await launchFresh(true);
+  await draft.keyboard.down("Escape");
+  await waitFor(() => draft.isClosed());
+  assert.equal(ctx.pages().length, 1);
+  await ctx.route("**/*", (route) =>
+    !route.request().url().startsWith("http") ||
+    route.request().url().startsWith(base)
+      ? route.continue()
+      : route.fulfill({ body: "offline search test" }),
+  );
+  for (const value of [base + "/fresh", "kin startup test"]) {
+    const destination = await launchFresh();
+    await destination.emulateMedia({ colorScheme: "dark" });
+    await destination.keyboard.type(value);
+    await destination.keyboard.press("Enter");
+    await waitFor(() =>
+      decodeURIComponent(destination.url().replaceAll("+", " ")).includes(
+        value,
+      ),
+    );
+    await fresh.waitForURL((url) =>
+      ["chrome://newtab/", "chrome://new-tab-page/"].includes(url.href),
+    );
+    assert.equal(ctx.pages().length, 2);
+    await destination.close();
+  }
+  await ctx.unrouteAll();
+
+  console.log(
+    "PASS fresh window, missing command tab, focus, empty Enter, Escape, URL and web search",
+  );
+  const pages = [];
+  for (const name of ["Alpha", "Bravo", "Charlie"]) {
+    const page = pages.length ? await ctx.newPage() : ctx.pages()[0];
+    page.on("pageerror", (e) => console.error(e.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") console.error(msg.text());
+    });
+    await page.goto(base + "/" + name);
+    pages.push(page);
+  }
   async function open(page, cmd = "palette") {
     await trigger(cmd);
     await waitFor(() =>
@@ -87,6 +138,7 @@ try {
     return frame;
   }
   const [a, b, c] = pages;
+  await c.locator("input").focus();
   const frame = await open(c);
   assert.equal(await frame.getByRole("option").count(), 2);
   assert.equal(
@@ -148,6 +200,7 @@ try {
   const search = await open(d);
   await search.getByRole("combobox").fill("kin sample query");
   await ctx.route("**/*", (route) =>
+    !route.request().url().startsWith("http") ||
     route.request().url().startsWith(base)
       ? route.continue()
       : route.fulfill({ body: "offline search test" }),
