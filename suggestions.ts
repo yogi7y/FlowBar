@@ -94,7 +94,7 @@ export function predictions(query: string, body: unknown): Row[] {
       domain: "Google",
       value,
     });
-    if (rows.length === 5) break;
+    if (rows.length === 10) break;
   }
   return rows;
 }

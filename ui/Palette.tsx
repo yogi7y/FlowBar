@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { LumaProvider } from "@luma/web";
+import { LumaProvider, Shortcut } from "@luma/web";
 import { ArrowUpRight, CornerDownLeft, Globe, Search } from "lucide-react";
 import { hasCredentials, results, type Item, type Row } from "../model";
 import { canSuggest } from "../suggestions";
@@ -14,6 +14,39 @@ type Props = {
   onPick: (row: Row) => void;
   onCancel: () => void;
 };
+
+function ShortcutHints() {
+  const [commands, setCommands] = useState<chrome.commands.Command[]>([]);
+  useLayoutEffect(() => {
+    void chrome.commands.getAll().then(setCommands);
+  }, []);
+  const palette = commands.find((c) => c.name === "palette")?.shortcut;
+  const previous = commands.find((c) => c.name === "previous")?.shortcut;
+  return (
+    <dl className="shortcuts" aria-label="Keyboard shortcuts">
+      {palette && (
+        <>
+          <dt>Open command palette</dt>
+          <dd>
+            <Shortcut keys={[palette]} />
+          </dd>
+        </>
+      )}
+      {previous && (
+        <>
+          <dt>Switch to the last tab you used</dt>
+          <dd>
+            <Shortcut keys={[previous]} />
+          </dd>
+        </>
+      )}
+      <dt>Navigate results</dt>
+      <dd>
+        <Shortcut keys={["↑", "↓"]} />
+      </dd>
+    </dl>
+  );
+}
 
 function Icon({ row }: { row: Row }) {
   const [failed, setFailed] = useState<string>();
@@ -273,7 +306,7 @@ export function Palette({
             role="listbox"
             ref={list}
             tabIndex={-1}
-
+            data-searching={!!query.trim()}
             aria-label={query.trim() ? "Results" : "Recent tabs"}
           >
             {rows.map((row, i) => (
@@ -312,6 +345,7 @@ export function Palette({
             </p>
           )}
         </section>
+        {newTab && !query && <ShortcutHints />}
       </main>
     </LumaProvider>
   );

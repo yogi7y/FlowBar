@@ -30,7 +30,7 @@ function mount(command: string, tabId: number) {
   // cannot paint over the surrounding page on sites with a forced color scheme.
   const panel = document.createElement("div");
   panel.style.cssText =
-    "position:absolute;--top:clamp(12px,16dvh,max(12px,50dvh - 270px));top:var(--top);left:50%;transform:translateX(-50%);width:min(640px,100% - 24px);height:0;overflow:clip;border-radius:28px;box-shadow:0 0 0 1px #8884,0 24px 64px #0003;";
+    "position:absolute;--top:clamp(12px,16dvh,max(12px,50dvh - 270px));top:var(--top);left:50%;transform:translateX(-50%);width:min(640px,100% - 24px);height:0;overflow:clip;border-radius:28px;corner-shape:squircle;box-shadow:0 0 0 1px #8884,0 24px 64px #0003;";
   frame.style.cssText =
     "border:0;width:100%;height:calc(100dvh - var(--top) - 12px);display:block;background:transparent;color-scheme:normal;";
   host.addEventListener("click", (e) => {

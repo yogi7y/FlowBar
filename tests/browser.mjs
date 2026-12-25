@@ -23,7 +23,7 @@ await writeFile(
     const q = new URL(url).searchParams.get("q");
     self.requests.push(q);
     if(q === "fresh") return Response.json([q,["fresh news"]]);
-    if(q === "zzz") return Response.json([q,[q,"zzz news","zzz NEWS","red","blue","green","last","extra"]]);
+    if(q === "zzz") return Response.json([q,[q,"zzz news","zzz NEWS","red","blue","green","last","extra","seven","eight","nine","ten","eleven"]]);
     if(q === "zzz n") {
       await new Promise(resolve => setTimeout(resolve,250));
       return Response.json([q,["zzz next","zzz news"]]);
@@ -114,10 +114,15 @@ try {
   const field = fresh.getByRole("combobox");
   await field.waitFor();
   assert.equal(await fresh.getByRole("option").count(), 0);
+  const hints = fresh.locator(".shortcuts");
+  await hints.getByText("Open command palette").waitFor();
+  await hints.getByText("Switch to the last tab you used").waitFor();
   await field.fill("fresh");
+  assert.equal(await hints.count(), 0);
   await fresh.getByText("fresh news", { exact: true }).waitFor();
   await field.press("Escape");
   assert.equal(await field.inputValue(), "");
+  await hints.waitFor();
   const popupCount = () =>
     worker.evaluate(
       async () =>
@@ -280,7 +285,7 @@ try {
     /Charlie.*Current/s,
   );
   await c.keyboard.type("zzz");
-  await waitFor(async () => (await held.getByRole("option").count()) === 6);
+  await waitFor(async () => (await held.getByRole("option").count()) === 11);
   assert.deepEqual(
     (await requests()).filter((q) => q.startsWith("z")),
     ["zzz"],
@@ -545,6 +550,14 @@ try {
   assert.equal(box.y, 128);
   const ninth = await layout.getByRole("option").nth(8).boundingBox();
   assert.ok(ninth.y + ninth.height <= box.y + box.height);
+  await layout.getByRole("combobox").fill("zzz");
+  await layout.getByRole("option").nth(10).waitFor();
+  await waitFor(async () => {
+    const last = await layout.getByRole("option").nth(10).boundingBox();
+    const panel = await dialog.boundingBox();
+    return last.y + last.height <= panel.y + panel.height;
+  });
+  console.log("PASS exact search and ten suggestions fit together");
   await layout.getByRole("combobox").fill("Layout");
   assert.equal((await dialog.boundingBox()).y, box.y);
   await large.setViewportSize({ width: 480, height: 360 });

@@ -93,6 +93,15 @@ test("Google results are deduplicated and stale or malformed replies ignored", (
   ).toEqual(["solar eclipse"]);
 });
 
+test("keep the first ten distinct suggestions in Google order", () => {
+  const matches = Array.from({ length: 12 }, (_, i) => "solar " + i);
+  expect(
+    predictions("solar", ["solar", ["solar", "SOLAR 0", ...matches]]).map(
+      (row) => row.value,
+    ),
+  ).toEqual(["SOLAR 0", ...matches.slice(1, 10)]);
+});
+
 import { createSuggester } from "../suggestions";
 import { afterEach, vi } from "vitest";
 
