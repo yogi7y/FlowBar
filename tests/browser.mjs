@@ -421,6 +421,29 @@ try {
   assert.notEqual(await active(), "Results");
   assert.equal(await popupCount(), 0);
   console.log("PASS blocked Google results skip toolbar fallback");
+  const large = await ctx.newPage();
+  await large.goto(base + "/Layout");
+  await Promise.all(Array.from({ length: 10 }, () => ctx.newPage()));
+  await large.bringToFront();
+  await large.setViewportSize({ width: 1280, height: 800 });
+  const layout = await open(large, "cycle");
+  const dialog = layout.getByRole("dialog");
+  const box = await dialog.boundingBox();
+  assert.equal(box.x + box.width / 2, 640);
+  assert.equal(box.y, 128);
+  const ninth = await layout.getByRole("option").nth(8).boundingBox();
+  assert.ok(ninth.y + ninth.height <= box.y + box.height);
+  await layout.getByRole("combobox").fill("Layout");
+  assert.equal((await dialog.boundingBox()).y, box.y);
+  await large.setViewportSize({ width: 480, height: 360 });
+  await layout.getByRole("combobox").fill("");
+  const small = await dialog.boundingBox();
+  assert.ok(
+    small.y >= 12 && small.y + small.height <= 348 && small.width <= 456,
+  );
+  console.log(
+    "PASS upper centered palette, nine rows, stable filtering and compact windows",
+  );
 } finally {
   await ctx?.close();
   server.close();
