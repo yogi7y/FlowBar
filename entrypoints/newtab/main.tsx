@@ -7,12 +7,15 @@ import type { Item, Row } from "../../model";
 async function start() {
   const self = await chrome.tabs.getCurrent();
   if (!self?.id) return;
-  const { id, incognito } = self;
+  const { id, incognito, windowId } = self;
+  const currentItem = toItem(self);
   const root = createRoot(document.getElementById("root")!);
   let tabs: Item[] = [];
+  let switching = "";
   let generation = 0;
   let revision = 0;
   function reset() {
+    switching = "";
     generation++;
     paint();
   }
@@ -41,8 +44,9 @@ async function start() {
           key={generation}
           newTab
           popup={false}
-          reverse={false}
-          tabs={tabs}
+          switcher={!!switching}
+          reverse={switching === "reverse"}
+          tabs={switching ? [{ ...currentItem, current: true }, ...tabs] : tabs}
           incognito={incognito}
           onCancel={reset}
           onPick={pick}
@@ -64,6 +68,14 @@ async function start() {
   chrome.runtime.onMessage.addListener(
     ({ newTab, command }, _sender, respond) => {
       if (newTab !== id) return;
+      if (command !== "palette" && !switching && tabs.length) {
+        switching = command;
+        generation++;
+        paint();
+        respond(true);
+        return;
+      }
+      if (command === "palette" && switching) reset();
       const input = document.querySelector("input");
       input?.focus();
       respond(document.hasFocus() && document.activeElement === input);
@@ -76,7 +88,14 @@ async function start() {
         );
     },
   );
-  document.addEventListener("visibilitychange", refresh);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && switching) reset();
+    void refresh();
+  });
+  chrome.tabs.onActivated.addListener((active) => {
+    if (active.windowId === windowId && active.tabId !== id && switching)
+      reset();
+  });
   chrome.tabs.onRemoved.addListener(refresh);
   chrome.tabs.onCreated.addListener(refresh);
   chrome.tabs.onAttached.addListener(refresh);

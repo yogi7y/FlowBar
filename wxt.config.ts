@@ -12,7 +12,14 @@ export default defineConfig({
       "Find open tabs and bookmarks, switch to your last tab or search Google from one command palette.",
     minimum_chrome_version: "127",
     host_permissions: ["https://suggestqueries.google.com/*"],
-    permissions: ["activeTab", "scripting", "tabs", "favicon", "bookmarks"],
+    permissions: [
+      "activeTab",
+      "scripting",
+      "tabs",
+      "favicon",
+      "bookmarks",
+      "history",
+    ],
     action: { default_title: "Open FlowBar" },
     commands: {
       palette: {
@@ -24,7 +31,7 @@ export default defineConfig({
       },
       cycle: {
         suggested_key: { default: "Alt+Q", mac: "MacCtrl+Q" },
-        description: "Open tab search or move forward",
+        description: "Open the tab switcher or move forward",
       },
       previous: {
         suggested_key: { mac: "MacCtrl+Shift+9" },

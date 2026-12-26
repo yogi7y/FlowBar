@@ -1,3 +1,4 @@
+import { useHistory } from "./useHistory";
 import { useBookmarks } from "./useBookmarks";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LumaProvider, Shortcut } from "@luma/web";
@@ -20,6 +21,7 @@ import "./style.css";
 
 type Props = {
   tabs: Item[];
+  switcher?: boolean;
   reverse: boolean;
   popup: boolean;
   newTab?: boolean;
@@ -87,6 +89,7 @@ export function Palette({
   tabs,
   reverse,
   popup,
+  switcher = false,
   newTab = false,
   incognito,
   onPick,
@@ -99,21 +102,51 @@ export function Palette({
   const [query, setQuery] = useState("");
   const [remote, setRemote] = useState<Row[]>([]);
   const [composing, setComposing] = useState(false);
-  const bookmarks = useBookmarks(incognito);
+  const bookmarks = useBookmarks(incognito || switcher);
+  const history = useHistory(query, incognito || switcher || composing);
   const { rows, groups } = useMemo(() => {
     // Preserve the top match and use the displayed order for keyboard navigation.
     const sections = new Map<string, Row[]>();
-    for (const row of results(tabs, query, remote, bookmarks)) {
+    const ranked = results(tabs, query, remote, bookmarks);
+    for (const row of ranked) {
+      if (row.kind === "url" && row.value?.startsWith("http")) {
+        const icon = new URL(chrome.runtime.getURL("/_favicon/"));
+        icon.searchParams.set("pageUrl", row.value);
+        icon.searchParams.set("size", "32");
+        row.icon = icon.href;
+      }
+    }
+    if (history?.length) {
+      const seen = new Set([
+        ...tabs.map((t) => t.url),
+        ...ranked.filter((r) => r.kind !== "search").map((r) => r.value),
+      ]);
+      const hits = history.filter((row) => !seen.has(row.value)).slice(0, 3);
+      for (let i = ranked.length - 1; i >= 0; i--) {
+        const row = ranked[i];
+        if (
+          row.kind === "search" &&
+          row.id !== "search" &&
+          hits.some((hit) => hit.value === row.value)
+        )
+          ranked.splice(i, 1);
+      }
+      const at = ranked.findIndex((row) => row.kind === "search");
+      ranked.splice(at < 0 ? ranked.length : at, 0, ...hits);
+    }
+    for (const row of ranked) {
       const label =
-        row.kind === "tab" && !row.bookmarked
-          ? query.trim()
-            ? "Open tabs"
-            : "Recent tabs"
-          : isBookmark(row)
-            ? "Bookmarks"
-            : row.kind === "url"
-              ? "Results"
-              : "Suggestions";
+        row.kind === "history"
+          ? "History"
+          : row.kind === "tab" && !row.bookmarked
+            ? query.trim()
+              ? "Open tabs"
+              : "Recent tabs"
+            : isBookmark(row)
+              ? "Bookmarks"
+              : row.kind === "url"
+                ? "Results"
+                : "Suggestions";
       const section = sections.get(label);
       if (section) section.push(row);
       else sections.set(label, [row]);
@@ -125,14 +158,15 @@ export function Palette({
       return { label, items, start };
     });
     return { rows, groups };
-  }, [tabs, query, remote, bookmarks]);
-  const initial = newTab
-    ? tabs.length
-      ? 0
-      : -1
-    : reverse
-      ? tabs.length - 1
-      : Math.min(1, tabs.length - 1);
+  }, [tabs, query, remote, bookmarks, history]);
+  const initial =
+    newTab && !switcher
+      ? tabs.length
+        ? 0
+        : -1
+      : reverse
+        ? tabs.length - 1
+        : Math.min(1, tabs.length - 1);
   const placeholder = "Search tabs, bookmarks or Google";
   useLayoutEffect(() => {
     const text = query.trim();
@@ -173,6 +207,12 @@ export function Palette({
     previous.current = { rows, query };
     if (old.query !== query) return;
     const prior = old.rows[cursor.current];
+    if (
+      cursor.current === 0 &&
+      prior?.id === "search" &&
+      rows[0]?.kind === "history"
+    )
+      return;
     if (!prior) return;
     const next = rows.findIndex((row) => row.id === prior.id);
     select(next);
@@ -185,7 +225,7 @@ export function Palette({
   }, [media]);
 
   useLayoutEffect(() => {
-    input.current?.focus({ preventScroll: true });
+    (switcher ? list : input).current?.focus({ preventScroll: true });
   }, []);
 
   useLayoutEffect(() => {
@@ -221,7 +261,22 @@ export function Palette({
       step(backward ? -1 : 1);
       timer = window.setTimeout(repeat, 130);
     }
+    let committed = false;
     function release(event: KeyboardEvent) {
+      if (
+        switcher &&
+        (event.key === "F19" ||
+          event.key ===
+            (navigator.platform.includes("Mac") ? "Control" : "Alt"))
+      ) {
+        if (committed) return;
+        committed = true;
+        stop();
+        const row = previous.current.rows[cursor.current];
+        if (row?.kind === "tab") onPick(row);
+        else onCancel();
+        return;
+      }
       if (event.key === "Shift") backward = false;
       if (
         event.key.toLowerCase() === held ||
@@ -285,7 +340,7 @@ export function Palette({
       window.removeEventListener("keyup", release);
       window.removeEventListener("blur", stop);
     };
-  }, [query, onCancel, onPick]);
+  }, [query, onCancel, onPick, switcher]);
 
   return (
     <LumaProvider theme={dark ? "Rose Dark" : "Sage Light"}>
@@ -300,52 +355,55 @@ export function Palette({
           aria-modal={newTab ? undefined : true}
           aria-label="FlowBar"
         >
-          <div className="bar">
-            <Search size={22} aria-hidden />
-            <input
-              ref={input}
-              role="combobox"
-              aria-controls="flowbar-list"
-              aria-expanded="true"
-              aria-autocomplete="list"
-              aria-activedescendant={option}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={placeholder}
-              aria-label={placeholder}
-              value={query}
-              onCompositionStart={() => setComposing(true)}
-              onCompositionEnd={() => setComposing(false)}
-              onChange={(e) => {
-                const text = e.target.value.trim();
-                const prefix = text.toLowerCase();
-                setRemote((old) =>
-                  !incognito && canSuggest(text)
-                    ? old.filter(
-                        (row) =>
-                          row.title.toLowerCase().startsWith(prefix) &&
-                          row.title.toLowerCase() !== prefix,
-                      )
-                    : [],
-                );
-                setQuery(e.target.value);
-                select(e.target.value.trim() ? 0 : initial);
-              }}
-            />
-            {newTab && !query ? (
-              <kbd className="focus-hint">Tab</kbd>
-            ) : (
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={newTab ? "Clear search" : "Dismiss"}
-                onClick={onCancel}
-              >
-                <kbd>esc</kbd>
-              </button>
-            )}
-          </div>
+          {!switcher && (
+            <div className="bar">
+              <Search size={22} aria-hidden />
+              <input
+                ref={input}
+                role="combobox"
+                aria-controls="flowbar-list"
+                aria-expanded="true"
+                aria-autocomplete="list"
+                aria-activedescendant={option}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={placeholder}
+                aria-label={placeholder}
+                value={query}
+                onCompositionStart={() => setComposing(true)}
+                onCompositionEnd={() => setComposing(false)}
+                onChange={(e) => {
+                  const text = e.target.value.trim();
+                  const prefix = text.toLowerCase();
+                  setRemote((old) =>
+                    !incognito && canSuggest(text)
+                      ? old.filter(
+                          (row) =>
+                            row.title.toLowerCase().startsWith(prefix) &&
+                            row.title.toLowerCase() !== prefix,
+                        )
+                      : [],
+                  );
+                  setQuery(e.target.value);
+                  select(e.target.value.trim() ? 0 : initial);
+                }}
+              />
+              {newTab && !query ? (
+                <kbd className="focus-hint">Tab</kbd>
+              ) : (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={newTab ? "Clear search" : "Dismiss"}
+                  onClick={onCancel}
+                >
+                  <kbd>esc</kbd>
+                </button>
+              )}
+            </div>
+          )}
           <div
+            aria-activedescendant={switcher ? option : undefined}
             id="flowbar-list"
             role="listbox"
             ref={list}
@@ -376,7 +434,15 @@ export function Palette({
                       {row.current && (
                         <small className="current">Current</small>
                       )}
-                      <small title={isBookmark(row) ? row.domain : undefined}>
+                      <small
+                        title={
+                          row.kind === "history"
+                            ? row.value
+                            : isBookmark(row)
+                              ? row.domain
+                              : undefined
+                        }
+                      >
                         {isBookmark(row)
                           ? "Bookmark"
                           : newTab &&
@@ -407,7 +473,7 @@ export function Palette({
             </p>
           )}
         </section>
-        {newTab && !query && <ShortcutHints />}
+        {newTab && !switcher && !query && <ShortcutHints />}
       </main>
     </LumaProvider>
   );

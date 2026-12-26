@@ -23,6 +23,7 @@ await writeFile(
   self.fetch = async (url) => {
     const q = new URL(url).searchParams.get("q");
     self.requests.push(q);
+    if(q === "youtube") return Response.json([q,["https://www.youtube.com/","youtube video"]]);
     if(q === "fresh") return Response.json([q,["fresh news"]]);
     if(q === "zzz") return Response.json([q,[q,"zzz news","zzz NEWS","red","blue","green","last","extra","seven","eight","nine","ten","eleven"]]);
     if(q === "zzz n") {
@@ -312,10 +313,9 @@ try {
     /Charlie/.test(await sw.locator("[aria-selected=true]").innerText()),
   );
   await a.keyboard.up(modifier);
-  assert.equal(await active(), "Alpha");
-  await a.keyboard.press("Enter");
+
   await waitFor(async () => (await active()) === "Charlie");
-  console.log("PASS cycling waits for Enter after release");
+  console.log("PASS releasing the modifier commits the highlighted tab");
   for (const expected of ["Alpha", "Charlie", "Alpha", "Charlie"]) {
     await trigger("previous");
     assert.equal(await active(), expected);
@@ -357,7 +357,7 @@ try {
   const original = await corner();
   const tabCount = ctx.pages().length;
   await c.keyboard.down(modifier);
-  const held = await open(c, "cycle");
+  const held = await open(c);
   await c.keyboard.press(otherModifier);
   await c.waitForTimeout(550);
   assert.equal(await active(), "Charlie");
@@ -485,15 +485,14 @@ try {
     c.frames().some((f) => f.url().includes("/palette.html")),
   );
   const quick = c.frames().find((f) => f.url().includes("/palette.html"));
-  await quick.getByRole("combobox").waitFor();
+  await quick.getByRole("listbox").waitFor();
+  assert.equal(await quick.getByRole("combobox").count(), 0);
   await c.waitForTimeout(400);
   assert.equal(await active(), "Charlie");
   await c.keyboard.press("Escape");
   await waitFor(() => c.frames().length === 2);
   await c.evaluate(() => document.querySelector("iframe").remove());
-  console.log(
-    "PASS quick tap from embedded input stays open, outside click and Escape cancel",
-  );
+  console.log("PASS embedded input switcher, outside click and Escape cancel");
 
   const stale = await open(c);
   await stale.getByRole("combobox").fill("Bravo");
@@ -502,7 +501,10 @@ try {
     /^Bravo/,
   );
   await b.close();
-  await waitFor(async () => (await stale.getByRole("option").count()) === 1);
+  await waitFor(
+    async () =>
+      (await stale.getByRole("group", { name: "Open tabs" }).count()) === 0,
+  );
   assert.equal(await stale.locator("[aria-selected=true]").count(), 0);
   await c.keyboard.press("Enter");
   assert.equal(await stale.getByRole("dialog").count(), 1);
@@ -538,7 +540,7 @@ try {
   );
   console.log("PASS new URL tab");
   await d.bringToFront();
-  const suggestions = await open(d, "cycle");
+  const suggestions = await open(d);
   await suggestions.getByRole("combobox").fill("zzz");
   const prediction = suggestions.getByRole("option", { name: /zzz news/ });
   await prediction.waitFor();
@@ -548,7 +550,7 @@ try {
   const google = await clicked;
   assert.equal((await submitted(google)).searchParams.get("q"), "zzz news");
   await d.bringToFront();
-  const force = await open(d, "cycle");
+  const force = await open(d);
   await force.getByRole("combobox").fill("Charlie");
   assert.match(
     await force.locator("[aria-selected=true]").innerText(),
@@ -607,11 +609,13 @@ try {
   const blankInput = blank.getByRole("combobox");
   await blankInput.waitFor();
   const selected = blank.locator('[aria-selected="true"]');
-  const first = await selected.innerText();
+
   await trigger("cycle");
-  await waitFor(async () => (await selected.innerText()) !== first);
+  await waitFor(async () => (await blankInput.count()) === 0);
   await trigger("reverse");
-  await waitFor(async () => (await selected.innerText()) === first);
+  await waitFor(async () => (await selected.innerText()).includes("Current"));
+  await blank.keyboard.press("Escape");
+  await blankInput.waitFor();
   await blank.emulateMedia({ colorScheme: "dark" });
   const background = () =>
     blank
@@ -621,10 +625,12 @@ try {
   await blank.emulateMedia({ colorScheme: "light" });
   assert.notEqual(await background(), dark);
   console.log("PASS embedded New Tab recent tabs, cycle, reverse and themes");
+  await blank.keyboard.down(modifier);
   await trigger("cycle");
   assert.equal(await popupCount(), 0);
   assert.match(await active(), /new tab/i);
-  await trigger("previous");
+  await blank.keyboard.up(modifier);
+  await waitFor(async () => !/new tab/i.test(await active()));
   assert.doesNotMatch(await active(), /new tab/i);
   await blank.bringToFront();
   await blank.route("https://www.google.com/search**", (route) =>
@@ -648,7 +654,7 @@ try {
   await Promise.all(Array.from({ length: 10 }, () => ctx.newPage()));
   await large.bringToFront();
   await large.setViewportSize({ width: 1280, height: 800 });
-  const layout = await open(large, "cycle");
+  const layout = await open(large);
   const dialog = layout.getByRole("dialog");
   const box = await dialog.boundingBox();
 
@@ -685,6 +691,34 @@ try {
       url,
     });
   }, savedURL);
+  await worker.evaluate(async () => {
+    await chrome.history.addUrl({
+      url: "https://www.youtube.com/watch?v=fixture",
+    });
+    for (let i = 0; i < 5; i++)
+      await chrome.history.addUrl({
+        url: "https://historyfixture.test/path" + i,
+      });
+  });
+  const hist = await open(large);
+  await hist.getByRole("combobox").fill("youtube");
+  await hist.getByText("youtube video", { exact: true }).waitFor();
+  await hist
+    .getByRole("group", { name: "History" })
+    .getByRole("option")
+    .first()
+    .getByText("youtube.com", { exact: true })
+    .first()
+    .waitFor();
+  await hist.getByRole("combobox").fill("historyfixture");
+  const historyRows = hist
+    .getByRole("group", { name: "History" })
+    .getByRole("option");
+  await waitFor(async () => (await historyRows.count()) === 3);
+  assert.match(await historyRows.first().innerText(), /historyfixture/);
+  await large.keyboard.press("Escape");
+  await waitFor(() => hist.isDetached());
+  console.log("PASS history limited to three local results");
   const countBefore = ctx.pages().length;
   const palette = await open(large);
   assert.equal(await palette.getByText("Bookmark", { exact: true }).count(), 0);

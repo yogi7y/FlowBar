@@ -14,7 +14,7 @@ export type Row = {
   domain: string;
   icon?: string;
   current?: boolean;
-  kind: "tab" | "bookmark" | "url" | "search";
+  kind: "tab" | "bookmark" | "history" | "url" | "search";
   value?: string;
   bookmarked?: boolean;
 };

@@ -23,7 +23,8 @@ export function toItem(t: chrome.tabs.Tab): Item {
 }
 export function destination(row: Row) {
   if (!row.value) return;
-  if (row.kind === "url" || row.kind === "bookmark") return row.value;
+  if (row.kind === "url" || row.kind === "history" || row.kind === "bookmark")
+    return row.value;
   if (
     row.kind !== "search" ||
     hasCredentials(row.value) ||
@@ -170,6 +171,7 @@ async function render(
         <Palette
           incognito={active.incognito || chrome.extension.inIncognitoContext}
           popup={!port}
+          switcher={command === "cycle" || command === "reverse"}
           reverse={command === "reverse"}
           tabs={tabs}
           onPick={pick}
