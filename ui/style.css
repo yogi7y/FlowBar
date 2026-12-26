@@ -1,0 +1,224 @@
+@import "@fontsource-variable/figtree/index.css";
+@import "../vendor/luma/packages/web/Feedback.css";
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+.luma {
+  font: var(--body-md);
+  color: var(--ink);
+}
+section {
+  background: var(--background-elevated);
+  width: min(568px, 100%);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.overlay section {
+  width: 100%;
+  max-height: 100dvh;
+}
+:is(.overlay, .newtab) [role="listbox"] {
+  max-height: calc(9 * 48px + 20px + 26px);
+}
+.popup {
+  width: 560px;
+}
+.popup section {
+  max-height: 400px;
+}
+button,
+input {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+}
+button {
+  cursor: pointer;
+}
+.bar,
+[role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.bar {
+  color: var(--mute);
+  padding: 0 16px 0 22px;
+  min-height: 66px;
+  border-bottom: 1px solid var(--edge);
+}
+.bar:focus-within {
+  border-color: var(--focus);
+}
+input {
+  flex: 1;
+  outline: none;
+  font: var(--body-lg);
+  color: var(--ink);
+  caret-color: var(--brand);
+}
+input::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+.bar button {
+  padding: 8px;
+}
+kbd {
+  border-radius: 6px;
+  border: 1px solid var(--edge);
+  font: var(--label-sm);
+  padding: 3px 6px;
+}
+.bar button:hover kbd {
+  background: var(--soft);
+}
+[role="listbox"] {
+  max-height: 308px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+  outline: none;
+}
+.section-label {
+  font: var(--label-sm);
+  color: var(--mute);
+  padding: 0 14px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+}
+[role="listbox"]:empty {
+  display: none;
+}
+[role="option"] {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 14px;
+  text-align: left;
+}
+[role="option"]:hover {
+  background: var(--background-hover);
+}
+[aria-selected="true"],
+[aria-selected="true"]:hover {
+  background: var(--background-selected);
+}
+[role="option"] span {
+  flex: 1;
+}
+[role="option"] small {
+  max-width: 42%;
+  font: var(--caption);
+  color: var(--mute);
+}
+[role="option"] :is(span, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[role="option"] :is(img, svg) {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--mute);
+}
+[role="option"] .bookmark-icon {
+  color: var(--brand);
+}
+[role="option"] svg:last-child {
+  width: 16px;
+  color: var(--brand);
+}
+p {
+  text-align: center;
+  color: var(--mute);
+  font: var(--body-sm);
+  margin: 24px 0;
+}
+@media (max-width: 490px) {
+  .bar,
+  [role="option"] {
+    gap: 8px;
+    padding: 0 10px;
+  }
+  input {
+    font: var(--body-md);
+  }
+  [role="option"] small:not(.current) {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  [aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+.newtab {
+  --top: clamp(16px, 16dvh, max(16px, 50dvh - 270px));
+  min-height: 100dvh;
+  padding: var(--top) 12px 12px;
+  background:
+    radial-gradient(ellipse at 50% 0%, #dce9e0, transparent 74%), #f5f6f3;
+}
+@media (prefers-color-scheme: dark) {
+  .newtab {
+    background:
+      radial-gradient(ellipse at 50% 0%, #322830, transparent 74%), #18181b;
+  }
+}
+.newtab section {
+  margin: auto;
+  width: min(640px, 100%);
+  max-height: calc(100dvh - var(--top) - 12px);
+  border-radius: 26px;
+  box-shadow:
+    0 16px 48px #0002,
+    0 0 0 1px var(--edge);
+}
+:is(.overlay, .newtab) [data-searching="true"] {
+  /* Room for eleven rows and two section titles. */
+  max-height: calc(11 * 44px + 20px + 2 * 26px);
+}
+[data-searching="true"] [role="option"] {
+  min-height: 44px;
+}
+.newtab section,
+[role="option"],
+kbd {
+  corner-shape: squircle;
+}
+.shortcuts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: min(308px, 100%);
+  margin: 32px auto 0;
+  gap: 10px 16px;
+  align-items: center;
+  color: var(--mute);
+  font: var(--body-sm);
+}
+.shortcuts dd {
+  margin: 0;
+  justify-self: end;
+}
+.newtab:has(.shortcuts) section {
+  max-height: max(150px, 100dvh - var(--top) - 168px);
+}
+.newtab .bar:focus-within .focus-hint {
+  visibility: hidden;
+}
+.newtab .bar:has(+ [role="listbox"]:empty) {
+  border-color: transparent;
+}
