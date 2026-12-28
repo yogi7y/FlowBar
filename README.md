@@ -33,7 +33,7 @@ The local Karabiner rules send Control+Shift+9 for a tap, Control+Q for the swit
 
 ### Search
 
-FlowBar shows up to three matches from Chrome history. If you type a site name like `youtube`, FlowBar can suggest its homepage from a video you visited. Hover over a history address to see the full URL.
+Type `you` to jump to `youtube.com` if you’ve visited YouTube. FlowBar shows one matching homepage above up to two pages from your history. Hover over a history address to see the full URL.
 
 Open tabs and the exact search or URL action appear immediately. A bare domain like `github.com` opens a website. Dotted terms like `node.js` and `3.14` remain searches. Below your exact search, you’ll see up to 10 suggestions from Google. FlowBar keeps matching predictions visible while typing and pauses requests when Google rate-limits them. If suggestions fail, the local actions still work. Without a shortcut remap, Command+T opens FlowBar's New Tab page with the palette already visible. Chrome focuses its address bar first. Press Tab until the palette has focus (twice when the AI Mode shortcut is present), or click the field. Escape clears the query. Searches and URLs reuse this tab. Choosing an existing tab activates it. On Google results where Chrome blocks the overlay, only the direct toggle is available through these shortcuts. Other restricted pages use the toolbar popup.
 

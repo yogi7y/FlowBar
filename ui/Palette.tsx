@@ -116,18 +116,46 @@ export function Palette({
         row.icon = icon.href;
       }
     }
-    if (history?.length) {
+    if (history) {
+      const { site, pages } = history;
+      const key = (url?: string) =>
+        url?.replace(/^https?:\/\/(?:www\.)?([^/]+)\/$/i, "$1");
+      const term = query.trim().toLowerCase();
+      const listingBookmarks = term.length >= 3 && "bookmarks".startsWith(term);
+      if (site && !listingBookmarks) {
+        const homepage = key(site.value);
+        const tab = tabs.find((t) => key(t.url) === homepage);
+        const match = tab
+          ? {
+              ...tab,
+              title: site.title,
+              kind: "tab" as const,
+              topMatch: true,
+              domain: "Open tab",
+            }
+          : site;
+        for (let i = ranked.length - 1; i >= 0; i--) {
+          const row = ranked[i];
+          if (
+            row.id === tab?.id ||
+            (row.kind !== "search" && key(row.value) === homepage)
+          )
+            ranked.splice(i, 1);
+        }
+        ranked.unshift(match);
+      }
       const seen = new Set([
-        ...tabs.map((t) => t.url),
-        ...ranked.filter((r) => r.kind !== "search").map((r) => r.value),
+        ...tabs.map((t) => key(t.url)),
+        ...ranked.filter((r) => r.kind !== "search").map((r) => key(r.value)),
       ]);
-      const hits = history.filter((row) => !seen.has(row.value)).slice(0, 3);
+      const hits = pages.filter((row) => !seen.has(key(row.value))).slice(0, 2);
       for (let i = ranked.length - 1; i >= 0; i--) {
         const row = ranked[i];
         if (
           row.kind === "search" &&
           row.id !== "search" &&
-          hits.some((hit) => hit.value === row.value)
+          (hits.some((hit) => hit.value === row.value) ||
+            (site && key(row.value) === key(site.value)))
         )
           ranked.splice(i, 1);
       }
@@ -135,8 +163,9 @@ export function Palette({
       ranked.splice(at < 0 ? ranked.length : at, 0, ...hits);
     }
     for (const row of ranked) {
-      const label =
-        row.kind === "history"
+      const label = row.topMatch
+        ? "Top Match"
+        : row.kind === "history"
           ? "History"
           : row.kind === "tab" && !row.bookmarked
             ? query.trim()
@@ -209,8 +238,9 @@ export function Palette({
     const prior = old.rows[cursor.current];
     if (
       cursor.current === 0 &&
-      prior?.id === "search" &&
-      rows[0]?.kind === "history"
+      prior &&
+      (rows[0]?.topMatch ||
+        (prior.id === "search" && rows[0]?.kind === "history"))
     )
       return;
     if (!prior) return;

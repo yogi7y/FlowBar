@@ -704,21 +704,43 @@ try {
   await hist.getByRole("combobox").fill("youtube");
   await hist.getByText("youtube video", { exact: true }).waitFor();
   await hist
-    .getByRole("group", { name: "History" })
+    .getByRole("group", { name: "Top Match" })
     .getByRole("option")
     .first()
     .getByText("youtube.com", { exact: true })
     .first()
     .waitFor();
+  await worker.evaluate(async () => {
+    await chrome.history.addUrl({ url: "https://thefinancialist.co/fast-ds" });
+    await chrome.history.addUrl({
+      url: "https://fast-ds.thefinancialist.co/questions",
+    });
+  });
+  for (const [query, host] of [
+    ["you", "youtube.com"],
+    ["the financialist", "thefinancialist.co"],
+  ]) {
+    await hist.getByRole("combobox").fill(query);
+    await hist
+      .getByRole("option")
+      .first()
+      .getByText(host, { exact: true })
+      .first()
+      .waitFor();
+    assert.equal(
+      await hist.getByRole("option").first().getAttribute("aria-selected"),
+      "true",
+    );
+  }
   await hist.getByRole("combobox").fill("historyfixture");
   const historyRows = hist
     .getByRole("group", { name: "History" })
     .getByRole("option");
-  await waitFor(async () => (await historyRows.count()) === 3);
+  await waitFor(async () => (await historyRows.count()) === 2);
   assert.match(await historyRows.first().innerText(), /historyfixture/);
   await large.keyboard.press("Escape");
   await waitFor(() => hist.isDetached());
-  console.log("PASS history limited to three local results");
+  console.log("PASS clean domain first and at most two history pages");
   const countBefore = ctx.pages().length;
   const palette = await open(large);
   assert.equal(await palette.getByText("Bookmark", { exact: true }).count(), 0);

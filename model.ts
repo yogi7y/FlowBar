@@ -17,6 +17,7 @@ export type Row = {
   kind: "tab" | "bookmark" | "history" | "url" | "search";
   value?: string;
   bookmarked?: boolean;
+  topMatch?: boolean;
 };
 export function isFileInput(text: string) {
   return /^(?:file:|\/)/i.test(text.trim());
