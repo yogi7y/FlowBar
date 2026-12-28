@@ -254,6 +254,21 @@ try {
   const [a, b, c] = pages;
   const modifier = process.platform === "darwin" ? "Control" : "Alt";
   await c.locator("input").focus();
+  const address = await open(c, "address");
+  const addressField = address.getByRole("combobox");
+  assert.equal(await addressField.inputValue(), c.url());
+  assert.deepEqual(
+    await addressField.evaluate((el) => [el.selectionStart, el.selectionEnd]),
+    [0, c.url().length],
+  );
+  await c.keyboard.type("Alpha");
+  assert.equal(await addressField.inputValue(), "Alpha");
+  await c.keyboard.press("Escape");
+  await waitFor(() => address.isDetached());
+  assert.equal(await c.evaluate(() => document.activeElement.tagName), "INPUT");
+  console.log(
+    "PASS selected address, replacement typing and focus restoration",
+  );
   const corner = () =>
     c.screenshot({ clip: { x: 10, y: 300, width: 40, height: 40 } });
   await c.emulateMedia({ colorScheme: "light" });

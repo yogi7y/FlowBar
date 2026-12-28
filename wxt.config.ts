@@ -26,6 +26,9 @@ export default defineConfig({
         suggested_key: { default: "Ctrl+Shift+K", mac: "Command+K" },
         description: "Search tabs or open a new tab",
       },
+      address: {
+        description: "Select the current URL in FlowBar",
+      },
       compose: {
         description: "Open FlowBar here or in a new tab on restricted pages",
       },

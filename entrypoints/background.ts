@@ -69,7 +69,7 @@ function mount(command: string, tabId: number) {
   }
   const timeout = setTimeout(close, 5000);
   state.flowbar = (next) => {
-    if (next === "palette") close();
+    if (next === "palette" || next === "address") close();
     else send(next);
   };
   chrome.runtime.onConnect.addListener(connect);
@@ -154,7 +154,10 @@ export default defineBackground(() => {
       )
     ) {
       const focused = await chrome.runtime
-        .sendMessage({ newTab: tab.id, command })
+        .sendMessage({
+          newTab: tab.id,
+          command: command === "address" ? "palette" : command,
+        })
         .catch(() => false);
       if (compose && !focused) await openFlowBarTab(tab.windowId);
       return;
@@ -204,7 +207,14 @@ export default defineBackground(() => {
   let ordered = Promise.resolve();
   chrome.commands.onCommand.addListener((command, source) => {
     if (
-      !["palette", "compose", "cycle", "reverse", "previous"].includes(command)
+      ![
+        "address",
+        "palette",
+        "compose",
+        "cycle",
+        "reverse",
+        "previous",
+      ].includes(command)
     )
       return;
     ordered = ordered

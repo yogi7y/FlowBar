@@ -21,7 +21,7 @@ FlowBar finds open tabs, bookmarks and pages from your history from one command 
 
 ### Command+T and Command+L on macOS
 
-With the optional Karabiner rules, Command+L opens the same palette as Command+K. Command+Option+L focuses the address bar. Press Command+T to open FlowBar over the current page. Press Escape to go back, or pick a tab to switch to it. A search or URL opens in a new tab when you confirm it. If Chrome blocks the overlay or keeps focus in the address bar on New Tab, FlowBar opens in a separate tab ready for typing. Command+Option+T still opens Chrome’s New Tab page.
+With the optional Karabiner rules, Command+L selects the current URL in FlowBar. Press Command+C to copy it or type to replace it. Assign Command+Shift+K to “Select the current URL in FlowBar” in `chrome://extensions/shortcuts` and map Command+L to Command+Shift+K in Karabiner. Command+Option+L focuses the address bar. Press Command+T to open FlowBar over the current page. Press Escape to go back, or pick a tab to switch to it. A search or URL opens in a new tab when you confirm it. If Chrome blocks the overlay or keeps focus in the address bar on New Tab, FlowBar opens in a separate tab ready for typing. Command+Option+T still opens Chrome’s New Tab page.
 
 In `chrome://extensions/shortcuts`, assign Command+Shift+Y to “Open FlowBar here or in a new tab on restricted pages” before enabling the Chrome remap. Chrome profiles without this binding won’t receive the mapped command.
 

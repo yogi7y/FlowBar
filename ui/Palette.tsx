@@ -21,6 +21,7 @@ import "./style.css";
 
 type Props = {
   tabs: Item[];
+  address?: string;
   switcher?: boolean;
   reverse: boolean;
   popup: boolean;
@@ -89,6 +90,7 @@ export function Palette({
   tabs,
   reverse,
   popup,
+  address,
   switcher = false,
   newTab = false,
   incognito,
@@ -99,6 +101,8 @@ export function Palette({
     window.matchMedia("(prefers-color-scheme: dark)"),
   );
   const [dark, setDark] = useState(media.matches);
+  // Keep the selected address out of history and suggestion queries until edited.
+  const [prefill, setPrefill] = useState(address);
   const [query, setQuery] = useState("");
   const [remote, setRemote] = useState<Row[]>([]);
   const [composing, setComposing] = useState(false);
@@ -188,8 +192,9 @@ export function Palette({
     });
     return { rows, groups };
   }, [tabs, query, remote, bookmarks, history]);
-  const initial =
-    newTab && !switcher
+  const initial = prefill
+    ? 0
+    : newTab && !switcher
       ? tabs.length
         ? 0
         : -1
@@ -256,6 +261,7 @@ export function Palette({
 
   useLayoutEffect(() => {
     (switcher ? list : input).current?.focus({ preventScroll: true });
+    if (address) input.current?.select();
   }, []);
 
   useLayoutEffect(() => {
@@ -317,6 +323,12 @@ export function Palette({
     function key(event: KeyboardEvent) {
       if (event.isComposing || event.defaultPrevented) return;
       const k = event.key.toLowerCase();
+      if (prefill && (k === "arrowleft" || k === "arrowright")) return;
+      if (prefill && k === "enter" && cursor.current === initial) {
+        event.preventDefault();
+        onCancel();
+        return;
+      }
       if (k === "shift") backward = true;
       if (k === "tab" || (k === "f18" && event.ctrlKey)) {
         event.preventDefault();
@@ -370,7 +382,7 @@ export function Palette({
       window.removeEventListener("keyup", release);
       window.removeEventListener("blur", stop);
     };
-  }, [query, onCancel, onPick, switcher]);
+  }, [query, onCancel, onPick, switcher, prefill, initial]);
 
   return (
     <LumaProvider theme={dark ? "Rose Dark" : "Sage Light"}>
@@ -399,10 +411,11 @@ export function Palette({
                 spellCheck={false}
                 placeholder={placeholder}
                 aria-label={placeholder}
-                value={query}
+                value={prefill ?? query}
                 onCompositionStart={() => setComposing(true)}
                 onCompositionEnd={() => setComposing(false)}
                 onChange={(e) => {
+                  setPrefill(undefined);
                   const text = e.target.value.trim();
                   const prefix = text.toLowerCase();
                   setRemote((old) =>

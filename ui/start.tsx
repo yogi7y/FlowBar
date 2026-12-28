@@ -59,7 +59,7 @@ function listen(port: chrome.runtime.Port, command: string, id?: number) {
   const queue: string[] = [];
   let mounted = false;
   function dispatch(action: string) {
-    if (action === "palette") window.close();
+    if (action === "palette" || action === "address") window.close();
     else
       window.dispatchEvent(
         new CustomEvent("flowbar-step", {
@@ -170,6 +170,11 @@ async function render(
       root.render(
         <Palette
           incognito={active.incognito || chrome.extension.inIncognitoContext}
+          address={
+            command === "address" && !hasCredentials(active.url ?? "")
+              ? active.url
+              : undefined
+          }
           popup={!port}
           switcher={command === "cycle" || command === "reverse"}
           reverse={command === "reverse"}
